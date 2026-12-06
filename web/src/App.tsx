@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, User } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { Trophy, Users, ClipboardList, CheckSquare, LogIn } from 'lucide-react';
 import { auth } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
