@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Lock, UserCheck, PlusCircle, ShieldAlert, Shirt } from 'lucide-react';
+import { Lock, Check, Plus } from 'lucide-react';
 import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import type { Tournament, TournamentTeam, SquadPlayer, ClubOfficial } from '../../../shared/types';
@@ -8,13 +8,6 @@ interface Props {
   tournament: Tournament;
   team: TournamentTeam;
 }
-
-const POS_STYLES: Record<SquadPlayer['position'], string> = {
-  GK: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
-  DEF: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
-  MID: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
-  FWD: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
-};
 
 export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
   const currentUid = auth.currentUser?.uid || '';
@@ -53,7 +46,7 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
       setDob('');
       setIsCaptain(false);
       setConsentGranted(false);
-      setFeedback(`SIGNED #${newPlayer.jersey_number} ${newPlayer.full_name.toUpperCase()}`);
+      setFeedback(`Added ${newPlayer.full_name} (#${newPlayer.jersey_number}).`);
     } catch (err: any) {
       setFeedback(`Error: ${err.message}`);
     }
@@ -71,220 +64,194 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
       await updateDoc(doc(db, 'tournament_teams', team.id), { staff: arrayUnion(newStaff) });
       setStaffName('');
       setStaffPhone('');
-      setFeedback(`ADDED ${newStaff.role.toUpperCase()}: ${newStaff.full_name}`);
+      setFeedback(`Added ${newStaff.full_name} (${newStaff.role}).`);
     } catch (err: any) {
       setFeedback(`Error: ${err.message}`);
     }
   };
 
   return (
-    <div className="max-w-lg mx-auto bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
-      {/* Club Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-emerald-950/50 to-slate-900 p-4 border-b border-slate-800 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-xl bg-emerald-500 text-slate-950 font-display font-extrabold text-xl flex items-center justify-center shadow-md">
-            {team.team_name.slice(0, 2).toUpperCase()}
-          </div>
-          <div>
-            <h2 className="text-xl font-extrabold uppercase text-white leading-tight">
-              {team.team_name}
-            </h2>
-            <p className="text-[11px] uppercase tracking-wider text-slate-400">
-              {team.is_registered_club ? 'Registered Club' : 'Grassroots Squad'} • {tournament.name}
-            </p>
-          </div>
+    <div className="max-w-md mx-auto space-y-4">
+      <div className="flex items-start justify-between px-1">
+        <div>
+          <h2 className="text-xl font-bold text-gray-900">{team.team_name}</h2>
+          <p className="text-xs text-gray-500 mt-0.5">{tournament.name}</p>
         </div>
-
         {isKickoffLocked ? (
-          <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-full">
+          <span className="inline-flex items-center gap-1 text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
             <Lock className="w-3 h-3" /> Locked
           </span>
         ) : (
-          <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-full">
-            <UserCheck className="w-3 h-3" /> Open
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0F9D58]">
+            <Check className="w-3.5 h-3.5" /> Registration open
           </span>
         )}
       </div>
 
-      <div className="p-4 space-y-4">
-        {!isAuthorizedOfficial && (
-          <div className="flex items-center gap-2 p-3 bg-rose-950/50 border border-rose-500/30 text-rose-300 rounded-xl text-xs">
-            <ShieldAlert className="w-4 h-4 shrink-0" />
-            <span>Sign in as an authorized {team.team_name} official to modify this squad.</span>
-          </div>
-        )}
-
-        {/* Active Squad Sheet */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-              <Shirt className="w-3.5 h-3.5 text-emerald-400" /> Matchday Squad ({team.roster.length})
-            </h3>
-            <span className="text-[10px] font-mono text-slate-500">VERIFIED ROSTER</span>
-          </div>
-
-          <div className="divide-y divide-slate-800 border border-slate-800 rounded-xl bg-[#090D16] overflow-hidden">
-            {team.roster.map((p) => (
-              <div key={p.player_id} className="flex items-center justify-between px-3 py-2.5">
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-slate-800 border border-slate-700 font-display font-extrabold text-base text-white flex items-center justify-center tabular-nums">
-                    {p.jersey_number}
-                  </span>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-bold text-white">{p.full_name}</span>
-                      {p.is_captain && (
-                        <span className="w-4 h-4 rounded bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center">
-                          C
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-[10px] font-mono text-slate-500">DOB: {p.dob}</span>
-                  </div>
-                </div>
-                <span
-                  className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded border ${
-                    POS_STYLES[p.position]
-                  }`}
-                >
-                  {p.position}
-                </span>
-              </div>
-            ))}
-          </div>
+      {!isAuthorizedOfficial && (
+        <div className="bg-white border border-gray-200 rounded-2xl p-3.5 text-xs text-gray-600">
+          Sign in as an official for <strong>{team.team_name}</strong> to add players or coaching staff.
         </div>
+      )}
 
-        {canEdit && (
-          <>
-            <form
-              onSubmit={handleAddPlayer}
-              className="space-y-3 bg-[#090D16] p-3.5 rounded-xl border border-slate-800"
-            >
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-400">
-                + Register Squad Player
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="Player Full Name"
-                  value={playerName}
-                  onChange={(e) => setPlayerName(e.target.value)}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-                />
+      <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-gray-900">Squad list ({team.roster.length})</h3>
+        </div>
+        <div className="divide-y divide-gray-100">
+          {team.roster.map((p) => (
+            <div key={p.player_id} className="flex items-center justify-between py-2.5 text-sm">
+              <div className="flex items-center gap-2.5">
+                <span className="w-7 h-7 rounded-lg bg-gray-100 text-gray-800 text-xs font-semibold flex items-center justify-center">
+                  {p.jersey_number}
+                </span>
+                <div>
+                  <p className="font-medium text-gray-900">
+                    {p.full_name} {p.is_captain && <span className="text-xs text-[#0F9D58] font-semibold">(C)</span>}
+                  </p>
+                  <p className="text-xs text-gray-500">{p.dob}</p>
+                </div>
+              </div>
+              <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
+                {p.position}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {canEdit && (
+        <>
+          <form onSubmit={handleAddPlayer} className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5">
+            <h3 className="text-sm font-semibold text-gray-900">Add player</h3>
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">Full name</label>
+              <input
+                type="text"
+                required
+                placeholder="Juma Omar"
+                value={playerName}
+                onChange={(e) => setPlayerName(e.target.value)}
+                className="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Date of birth</label>
                 <input
                   type="date"
                   required
                   value={dob}
                   onChange={(e) => setDob(e.target.value)}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white [color-scheme:dark]"
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900"
                 />
               </div>
-
-              <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Position</label>
                 <select
                   value={position}
                   onChange={(e) => setPosition(e.target.value as SquadPlayer['position'])}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-2 py-2 text-xs font-bold text-white"
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white"
                 >
-                  <option value="GK">GK</option>
-                  <option value="DEF">DEF</option>
-                  <option value="MID">MID</option>
-                  <option value="FWD">FWD</option>
+                  <option value="GK">Goalkeeper (GK)</option>
+                  <option value="DEF">Defender (DEF)</option>
+                  <option value="MID">Midfielder (MID)</option>
+                  <option value="FWD">Forward (FWD)</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex-1">
+                <label className="block text-xs font-medium text-gray-700 mb-1">Jersey number</label>
                 <input
                   type="number"
                   min={1}
                   max={99}
                   required
-                  placeholder="Kit #"
                   value={jersey}
                   onChange={(e) => setJersey(Number(e.target.value))}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-white tabular-nums"
+                  className="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900"
                 />
-                <label className="flex items-center justify-center gap-1.5 text-xs font-bold text-amber-300 bg-[#111827] border border-slate-700 rounded-lg px-2">
-                  <input
-                    type="checkbox"
-                    checked={isCaptain}
-                    onChange={(e) => setIsCaptain(e.target.checked)}
-                    className="accent-amber-400"
-                  />
-                  Captain
-                </label>
               </div>
-
-              <label className="flex items-start gap-2 text-[11px] text-slate-400 leading-snug">
+              <label className="flex items-center gap-2 text-sm text-gray-700 pt-5">
                 <input
                   type="checkbox"
-                  required
-                  checked={consentGranted}
-                  onChange={(e) => setConsentGranted(e.target.checked)}
-                  className="mt-0.5 accent-emerald-500"
+                  checked={isCaptain}
+                  onChange={(e) => setIsCaptain(e.target.checked)}
+                  className="accent-[#0F9D58]"
                 />
-                <span>
-                  Player consents to scouting stats & age profile under the Kenya Data Protection Act.
-                </span>
+                Team captain
               </label>
+            </div>
 
-              <button
-                type="submit"
-                className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 py-2.5 rounded-xl text-xs font-extrabold uppercase tracking-wider"
-              >
-                <PlusCircle className="w-4 h-4" /> Add Player to Squad
-              </button>
-            </form>
+            <label className="flex items-start gap-2 text-xs text-gray-600 leading-relaxed">
+              <input
+                type="checkbox"
+                required
+                checked={consentGranted}
+                onChange={(e) => setConsentGranted(e.target.checked)}
+                className="mt-0.5 accent-[#0F9D58]"
+              />
+              <span>
+                Player consents to basic scouting profile collection (name, age, position, stats) under the Kenya Data Protection Act.
+              </span>
+            </label>
 
-            <form
-              onSubmit={handleAddStaff}
-              className="space-y-2.5 bg-[#090D16] p-3.5 rounded-xl border border-slate-800"
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3 rounded-xl text-sm"
             >
-              <h3 className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                + Technical Bench / Official
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  type="text"
-                  required
-                  placeholder="Official Name"
-                  value={staffName}
-                  onChange={(e) => setStaffName(e.target.value)}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-                />
-                <select
-                  value={staffRole}
-                  onChange={(e) => setStaffRole(e.target.value as ClubOfficial['role'])}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-2 py-2 text-xs text-white"
-                >
-                  <option value="Head Coach">Head Coach</option>
-                  <option value="Assistant Coach">Assistant Coach</option>
-                  <option value="Team Manager">Team Manager</option>
-                  <option value="Medic">Medic</option>
-                </select>
-                <input
-                  type="tel"
-                  required
-                  placeholder="07XX..."
-                  value={staffPhone}
-                  onChange={(e) => setStaffPhone(e.target.value)}
-                  className="bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-xs text-white"
-                />
-              </div>
-              <button
-                type="submit"
-                className="w-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white py-2 rounded-xl text-xs font-bold uppercase tracking-wider"
-              >
-                Register Official
-              </button>
-            </form>
-          </>
-        )}
+              <Plus className="w-4 h-4" /> Add player to squad
+            </button>
+          </form>
 
-        {feedback && (
-          <div className="text-xs font-bold uppercase text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-3 py-2 rounded-lg">
-            {feedback}
-          </div>
-        )}
-      </div>
+          <form onSubmit={handleAddStaff} className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3">
+            <h3 className="text-sm font-semibold text-gray-900">Add team official</h3>
+            <input
+              type="text"
+              required
+              placeholder="Official full name"
+              value={staffName}
+              onChange={(e) => setStaffName(e.target.value)}
+              className="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900"
+            />
+            <div className="grid grid-cols-2 gap-2.5">
+              <select
+                value={staffRole}
+                onChange={(e) => setStaffRole(e.target.value as ClubOfficial['role'])}
+                className="border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white"
+              >
+                <option value="Head Coach">Head Coach</option>
+                <option value="Assistant Coach">Assistant Coach</option>
+                <option value="Team Manager">Team Manager</option>
+                <option value="Medic">Medic</option>
+              </select>
+              <input
+                type="tel"
+                required
+                placeholder="07XX XXX XXX"
+                value={staffPhone}
+                onChange={(e) => setStaffPhone(e.target.value)}
+                className="border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full bg-gray-900 hover:bg-gray-800 text-white font-semibold py-2.5 rounded-xl text-sm"
+            >
+              Save official
+            </button>
+          </form>
+        </>
+      )}
+
+      {feedback && (
+        <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-xl">
+          {feedback}
+        </p>
+      )}
     </div>
   );
 };

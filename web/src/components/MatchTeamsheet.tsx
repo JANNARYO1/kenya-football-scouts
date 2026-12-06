@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ClipboardCheck, Plus, CheckCircle2, Radio } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import type { Tournament, TournamentTeam, Match, MatchEvent } from '../../../shared/types';
@@ -64,7 +64,7 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
         submitted_by_role: role,
         ...(isTournamentOfficial ? { verified_by_uid: currentUid } : {}),
       });
-      setFeedback(nextStatus === 'Official' ? 'OFFICIAL FULL-TIME RESULT PUBLISHED' : 'SUBMITTED • AWAITING VERIFICATION');
+      setFeedback(nextStatus === 'Official' ? 'Match published as official.' : 'Match sheet submitted for verification.');
     } catch (err: any) {
       setFeedback(`Error: ${err.message}`);
     } finally {
@@ -75,78 +75,64 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
   const activeRoster = eventTeamId === homeTeam.id ? homeTeam.roster : awayTeam.roster;
 
   return (
-    <form onSubmit={handleSubmitMatch} className="max-w-lg mx-auto bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
-      {/* Jumbotron Scoreboard */}
-      <div className="bg-gradient-to-b from-emerald-950/70 to-[#090D16] p-4 border-b border-slate-800">
-        <div className="flex items-center justify-between mb-3">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest text-emerald-400">
-            <Radio className="w-3.5 h-3.5 animate-pulse" /> Match Center
-          </span>
-          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
-            {match.status === 'Official' && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
-            {match.status}
-          </span>
+    <form onSubmit={handleSubmitMatch} className="max-w-md mx-auto space-y-4">
+      <div className="flex items-center justify-between px-1">
+        <div>
+          <h2 className="text-xl font-bold text-gray-900">Match day sheet</h2>
+          <p className="text-xs text-gray-500 mt-0.5">{tournament.name}</p>
         </div>
+        <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-gray-700">
+          {match.status}
+        </span>
+      </div>
 
-        <div className="grid grid-cols-3 items-center text-center gap-2">
+      <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-4">
+        <div className="grid grid-cols-3 items-center text-center py-2">
           <div>
-            <div className="w-10 h-10 mx-auto mb-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 font-display font-extrabold text-base text-emerald-300 flex items-center justify-center">
-              {homeTeam.team_name.slice(0, 3).toUpperCase()}
-            </div>
-            <p className="text-xs font-bold text-white truncate">{homeTeam.team_name}</p>
-          </div>
-
-          <div className="flex items-center justify-center gap-2">
+            <p className="text-sm font-semibold text-gray-900 truncate">{homeTeam.team_name}</p>
             <input
               type="number"
               min={0}
               disabled={!canSubmit}
               value={homeScore}
               onChange={(e) => setHomeScore(Number(e.target.value))}
-              className="w-12 h-14 text-center font-display text-4xl font-extrabold bg-[#111827] border border-slate-700 rounded-xl text-white tabular-nums"
+              className="mt-2 w-14 text-center text-2xl font-bold border border-gray-300 rounded-xl py-1.5 text-gray-900"
             />
-            <span className="font-display text-2xl font-bold text-slate-600">:</span>
+          </div>
+          <span className="text-xs font-medium text-gray-400">vs</span>
+          <div>
+            <p className="text-sm font-semibold text-gray-900 truncate">{awayTeam.team_name}</p>
             <input
               type="number"
               min={0}
               disabled={!canSubmit}
               value={awayScore}
               onChange={(e) => setAwayScore(Number(e.target.value))}
-              className="w-12 h-14 text-center font-display text-4xl font-extrabold bg-[#111827] border border-slate-700 rounded-xl text-white tabular-nums"
+              className="mt-2 w-14 text-center text-2xl font-bold border border-gray-300 rounded-xl py-1.5 text-gray-900"
             />
           </div>
-
-          <div>
-            <div className="w-10 h-10 mx-auto mb-1.5 rounded-xl bg-sky-500/20 border border-sky-500/40 font-display font-extrabold text-base text-sky-300 flex items-center justify-center">
-              {awayTeam.team_name.slice(0, 3).toUpperCase()}
-            </div>
-            <p className="text-xs font-bold text-white truncate">{awayTeam.team_name}</p>
-          </div>
         </div>
-      </div>
 
-      <div className="p-4 space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 pt-2 border-t border-gray-100">
           {[
             { side: 'home' as const, team: homeTeam, lineup: homeLineup },
             { side: 'away' as const, team: awayTeam, lineup: awayLineup },
           ].map(({ side, team, lineup }) => (
-            <div key={side} className="bg-[#090D16] border border-slate-800 rounded-xl p-3">
-              <h3 className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
-                {team.team_name} XI ({lineup.length})
+            <div key={side}>
+              <h3 className="text-xs font-semibold text-gray-700 mb-2">
+                {team.team_name} ({lineup.length})
               </h3>
               <div className="space-y-1.5 max-h-36 overflow-y-auto">
                 {team.roster.map((p) => (
-                  <label key={p.player_id} className="flex items-center gap-2 text-xs text-slate-200">
+                  <label key={p.player_id} className="flex items-center gap-2 text-xs text-gray-700">
                     <input
                       type="checkbox"
                       disabled={!canSubmit}
                       checked={lineup.includes(p.player_id)}
                       onChange={() => toggleLineupPlayer(side, p.player_id)}
-                      className="accent-emerald-500"
+                      className="accent-[#0F9D58]"
                     />
-                    <span className="font-mono text-emerald-400 font-bold">#{p.jersey_number}</span>
-                    <span className="truncate">{p.full_name}</span>
+                    <span className="truncate">#{p.jersey_number} {p.full_name}</span>
                   </label>
                 ))}
               </div>
@@ -155,10 +141,8 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
         </div>
 
         {canSubmit && (
-          <div className="bg-[#090D16] p-3.5 rounded-xl border border-slate-800 space-y-2.5">
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-              <ClipboardCheck className="w-3.5 h-3.5" /> Match Timeline Event
-            </h3>
+          <div className="pt-3 border-t border-gray-100 space-y-2.5">
+            <h3 className="text-xs font-semibold text-gray-700">Record goal, assist or card</h3>
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={eventTeamId}
@@ -166,7 +150,7 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
                   setEventTeamId(e.target.value);
                   setEventPlayerId('');
                 }}
-                className="bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"
+                className="border border-gray-300 rounded-xl px-2.5 py-2 text-xs text-gray-900 bg-white"
               >
                 <option value={homeTeam.id}>{homeTeam.team_name}</option>
                 <option value={awayTeam.id}>{awayTeam.team_name}</option>
@@ -174,9 +158,9 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
               <select
                 value={eventPlayerId}
                 onChange={(e) => setEventPlayerId(e.target.value)}
-                className="bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white"
+                className="border border-gray-300 rounded-xl px-2.5 py-2 text-xs text-gray-900 bg-white"
               >
-                <option value="">Locked Player...</option>
+                <option value="">Select player</option>
                 {activeRoster.map((p) => (
                   <option key={p.player_id} value={p.player_id}>
                     #{p.jersey_number} {p.full_name}
@@ -188,12 +172,12 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
               <select
                 value={eventType}
                 onChange={(e) => setEventType(e.target.value as MatchEvent['type'])}
-                className="flex-1 bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-bold text-white"
+                className="flex-1 border border-gray-300 rounded-xl px-2.5 py-2 text-xs text-gray-900 bg-white"
               >
-                <option value="GOAL">⚽ GOAL</option>
-                <option value="ASSIST">👟 ASSIST</option>
-                <option value="YELLOW_CARD">🟨 YELLOW CARD</option>
-                <option value="RED_CARD">🟥 RED CARD</option>
+                <option value="GOAL">Goal</option>
+                <option value="ASSIST">Assist</option>
+                <option value="YELLOW_CARD">Yellow card</option>
+                <option value="RED_CARD">Red card</option>
               </select>
               <input
                 type="number"
@@ -201,35 +185,35 @@ export const MatchTeamsheet: React.FC<Props> = ({ tournament, match, homeTeam, a
                 max={120}
                 value={eventMinute}
                 onChange={(e) => setEventMinute(Number(e.target.value))}
-                className="w-16 bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-bold text-white tabular-nums"
+                className="w-16 border border-gray-300 rounded-xl px-2.5 py-2 text-xs text-gray-900"
               />
               <button
                 type="button"
                 onClick={handleAddEvent}
-                className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3 py-2 rounded-lg text-xs font-extrabold uppercase"
+                className="inline-flex items-center gap-1 bg-gray-900 text-white px-3 py-2 rounded-xl text-xs font-medium"
               >
-                <Plus className="w-3.5 h-3.5 text-emerald-400" /> Log
+                <Plus className="w-3.5 h-3.5" /> Add
               </button>
             </div>
           </div>
         )}
-
-        {feedback && (
-          <div className="text-xs font-bold uppercase text-emerald-400 bg-emerald-950/60 border border-emerald-500/30 px-3 py-2 rounded-lg">
-            {feedback}
-          </div>
-        )}
-
-        {canSubmit && (
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display text-lg font-extrabold uppercase tracking-wider py-3 rounded-xl shadow-lg shadow-emerald-500/20"
-          >
-            {saving ? 'Transmitting...' : isTournamentOfficial ? 'Publish Official Scoreline' : 'Submit Match Sheet'}
-          </button>
-        )}
       </div>
+
+      {feedback && (
+        <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-xl">
+          {feedback}
+        </p>
+      )}
+
+      {canSubmit && (
+        <button
+          type="submit"
+          disabled={saving}
+          className="w-full bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3.5 rounded-xl text-sm shadow-xs"
+        >
+          {saving ? 'Saving...' : isTournamentOfficial ? 'Publish official result' : 'Submit match sheet'}
+        </button>
+      )}
     </form>
   );
 };
