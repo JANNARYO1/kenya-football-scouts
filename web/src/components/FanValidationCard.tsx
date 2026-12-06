@@ -26,9 +26,11 @@ export const FanValidationCard: React.FC<Props> = ({ tournament, match, homeTeam
         vote,
         created_at: new Date().toISOString(),
       });
-      await updateDoc(doc(db, 'matches', match.id), vote === 'confirm'
-        ? { confirm_count: increment(1) }
-        : { dispute_count: increment(1), status: 'Disputed' }
+      await updateDoc(
+        doc(db, 'matches', match.id),
+        vote === 'confirm'
+          ? { confirm_count: increment(1) }
+          : { dispute_count: increment(1), status: 'Disputed' }
       );
       setVoted(true);
     } finally {
@@ -50,48 +52,69 @@ export const FanValidationCard: React.FC<Props> = ({ tournament, match, homeTeam
   };
 
   return (
-    <div className="max-w-lg mx-auto p-4 bg-white rounded-xl shadow border space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-slate-500 uppercase">Match Result Verification</span>
+    <div className="max-w-lg mx-auto bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <div className="px-4 py-3 bg-[#090D16] border-b border-slate-800 flex items-center justify-between">
+        <span className="text-[11px] font-extrabold uppercase tracking-widest text-slate-400">
+          Crowd & Official Verification
+        </span>
         {match.status === 'Official' && (
-          <span className="inline-flex items-center gap-1 text-xs font-bold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Official
+          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-0.5 rounded-full">
+            <CheckCircle2 className="w-3 h-3" /> Official
           </span>
         )}
         {match.status === 'Disputed' && (
-          <span className="inline-flex items-center gap-1 text-xs font-bold bg-red-100 text-red-700 px-2.5 py-1 rounded-full">
-            <AlertTriangle className="w-3.5 h-3.5" /> Disputed
+          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full animate-pulse">
+            <AlertTriangle className="w-3 h-3" /> Disputed
           </span>
         )}
         {match.status === 'Pending' && (
-          <span className="inline-flex items-center gap-1 text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-1 rounded-full">
+          <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-0.5 rounded-full">
             Pending Review
           </span>
         )}
       </div>
 
-      <div className="flex items-center justify-between bg-slate-50 px-4 py-3 rounded-lg border">
-        <span className="font-bold text-sm text-slate-800">{homeTeamName}</span>
-        <span className="text-lg font-extrabold text-slate-900">{match.home_score} - {match.away_score}</span>
-        <span className="font-bold text-sm text-slate-800">{awayTeamName}</span>
-      </div>
-
-      {match.status !== 'Official' && (
-        <div className="flex items-center gap-2">
-          <button type="button" disabled={busy || voted || !currentUid} onClick={() => handleFanVote('confirm')} className="flex-1 flex items-center justify-center gap-1.5 border border-emerald-600 text-emerald-700 py-2 rounded-lg text-xs font-semibold disabled:opacity-50">
-            <ThumbsUp className="w-3.5 h-3.5" /> Confirm ({match.confirm_count || 0})
-          </button>
-          <button type="button" disabled={busy || voted || !currentUid} onClick={() => handleFanVote('dispute')} className="flex-1 flex items-center justify-center gap-1.5 border border-red-600 text-red-700 py-2 rounded-lg text-xs font-semibold disabled:opacity-50">
-            <AlertTriangle className="w-3.5 h-3.5" /> Dispute ({match.dispute_count || 0})
-          </button>
+      <div className="p-4 space-y-4">
+        <div className="flex items-center justify-between bg-[#090D16] px-4 py-4 rounded-xl border border-slate-800">
+          <span className="font-bold text-sm text-white truncate max-w-[35%]">{homeTeamName}</span>
+          <div className="px-3 py-1 rounded-lg bg-[#111827] border border-slate-700 font-display text-3xl font-extrabold text-emerald-400 tabular-nums">
+            {match.home_score} - {match.away_score}
+          </div>
+          <span className="font-bold text-sm text-white truncate max-w-[35%] text-right">{awayTeamName}</span>
         </div>
-      )}
 
-      {isTournamentOfficial && match.status !== 'Official' && (
-        <button type="button" disabled={busy} onClick={handleOfficialVerify} className="w-full flex items-center justify-center gap-1.5 bg-slate-900 text-white py-2.5 rounded-lg text-xs font-semibold">
-          <ShieldCheck className="w-4 h-4 text-emerald-400" /> Verify & Mark Official (Tournament Official)
-        </button>
-      )}
+        {match.status !== 'Official' && (
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={busy || voted || !currentUid}
+              onClick={() => handleFanVote('confirm')}
+              className="flex items-center justify-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 py-2.5 rounded-xl text-xs font-extrabold uppercase disabled:opacity-40"
+            >
+              <ThumbsUp className="w-3.5 h-3.5" /> Confirm ({match.confirm_count || 0})
+            </button>
+            <button
+              type="button"
+              disabled={busy || voted || !currentUid}
+              onClick={() => handleFanVote('dispute')}
+              className="flex items-center justify-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/40 text-rose-300 py-2.5 rounded-xl text-xs font-extrabold uppercase disabled:opacity-40"
+            >
+              <AlertTriangle className="w-3.5 h-3.5" /> Dispute ({match.dispute_count || 0})
+            </button>
+          </div>
+        )}
+
+        {isTournamentOfficial && match.status !== 'Official' && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleOfficialVerify}
+            className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 py-3 rounded-xl text-xs font-extrabold uppercase tracking-wider shadow-lg shadow-emerald-500/20"
+          >
+            <ShieldCheck className="w-4 h-4" /> Override & Certify Official
+          </button>
+        )}
+      </div>
     </div>
   );
 };
