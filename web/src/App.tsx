@@ -17,7 +17,9 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>('setup');
   const [liveTournaments, setLiveTournaments] = useState<Tournament[]>([]);
   const [liveTeams, setLiveTeams] = useState<TournamentTeam[]>([]);
+  const [liveMatches, setLiveMatches] = useState<Match[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<string>('');
+  const [selectedMatchId, setSelectedMatchId] = useState<string>('');
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
@@ -32,7 +34,12 @@ export function App() {
       setLiveTeams(list);
       if (list.length > 0 && !selectedTeamId) setSelectedTeamId(list[0].id);
     });
-    return () => { unsubT(); unsubTeams(); };
+    const unsubMatches = onSnapshot(query(collection(db, 'matches')), (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match));
+      setLiveMatches(list);
+      if (list.length > 0 && !selectedMatchId) setSelectedMatchId(list[0].id);
+    });
+    return () => { unsubT(); unsubTeams(); unsubMatches(); };
   }, []);
 
   const handleQuickSignIn = async () => {
@@ -66,6 +73,17 @@ export function App() {
   const activeTeamTournament =
     liveTournaments.find((tr) => tr.id === activeTeam.tournament_id) || liveTournaments[0] || demoTournament;
 
+  const activeMatch = liveMatches.find((m) => m.id === selectedMatchId) || liveMatches[0] || demoMatch;
+  const matchTournament =
+    liveTournaments.find((tr) => tr.id === activeMatch.tournament_id) || liveTournaments[0] || demoTournament;
+  const matchHomeTeam =
+    liveTeams.find((t) => t.id === activeMatch.home_team_id) || liveTeams[0] || demoHomeTeam;
+  const matchAwayTeam =
+    liveTeams.find((t) => t.id === activeMatch.away_team_id) || liveTeams[1] || demoAwayTeam;
+  const tournamentTeams = liveTeams.filter((t) => t.tournament_id === matchTournament.id);
+
+  const getTeamLabel = (id: string) => liveTeams.find((t) => t.id === id)?.team_name || id;
+
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-gray-900 pb-24">
       <header className="sticky top-0 z-20 bg-[#0F9D58] text-white px-4 py-3.5 flex items-center justify-between">
@@ -92,8 +110,52 @@ export function App() {
             <TeamRosterForm tournament={activeTeamTournament} team={activeTeam} />
           </div>
         )}
-        {activeTab === 'teamsheet' && <MatchTeamsheet tournament={demoTournament} match={demoMatch} homeTeam={demoHomeTeam} awayTeam={demoAwayTeam} />}
-        {activeTab === 'validate' && <FanValidationCard tournament={demoTournament} match={demoMatch} homeTeamName={demoHomeTeam.team_name} awayTeamName={demoAwayTeam.team_name} />}
+        {activeTab === 'teamsheet' && (
+          <div className="max-w-md mx-auto space-y-4">
+            {liveMatches.length > 0 && (
+              <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-xs">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Select match fixture</label>
+                <select value={activeMatch.id} onChange={(e) => setSelectedMatchId(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white">
+                  {liveMatches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {getTeamLabel(m.home_team_id)} vs {getTeamLabel(m.away_team_id)} ({m.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <MatchTeamsheet
+              tournament={matchTournament}
+              teams={tournamentTeams.length >= 2 ? tournamentTeams : liveTeams}
+              match={activeMatch}
+              homeTeam={matchHomeTeam}
+              awayTeam={matchAwayTeam}
+              onCreatedMatch={(id) => setSelectedMatchId(id)}
+            />
+          </div>
+        )}
+        {activeTab === 'validate' && (
+          <div className="max-w-md mx-auto space-y-4">
+            {liveMatches.length > 0 && (
+              <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-xs">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Select match to verify</label>
+                <select value={activeMatch.id} onChange={(e) => setSelectedMatchId(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white">
+                  {liveMatches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {getTeamLabel(m.home_team_id)} {m.home_score} - {m.away_score} {getTeamLabel(m.away_team_id)} ({m.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <FanValidationCard
+              tournament={matchTournament}
+              match={activeMatch}
+              homeTeamName={matchHomeTeam.team_name}
+              awayTeamName={matchAwayTeam.team_name}
+            />
+          </div>
+        )}
         {activeTab === 'passport' && <PlayerPassportForm />}
       </main>
 
