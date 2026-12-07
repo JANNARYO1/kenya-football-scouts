@@ -1,92 +1,57 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
-import { Trophy, Users, ClipboardList, CheckCircle2 } from 'lucide-react';
-import { auth } from './lib/firebase';
+import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
+import { Trophy, Users, ClipboardList, CheckCircle2, UserCheck } from 'lucide-react';
+import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
 import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
+import { PlayerPassportForm } from './components/PlayerPassportForm';
 import type { Tournament, TournamentTeam, Match } from '../../shared/types';
 
-type Tab = 'setup' | 'roster' | 'teamsheet' | 'validate';
+type Tab = 'setup' | 'roster' | 'teamsheet' | 'validate' | 'passport';
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('setup');
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
+  }, []);
+
+  useEffect(() => {
+    const qTours = query(collection(db, 'tournaments'), orderBy('created_at', 'desc'), limit(10));
+    const unsubTours = onSnapshot(qTours, (snap) => {
+      setTournaments(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Tournament)));
+    });
+
+    const unsubTeams = onSnapshot(collection(db, 'tournament_teams'), (snap) => {
+      setTeams(snap.docs.map((d) => ({ id: d.id, ...d.data() } as TournamentTeam)));
+    });
+
+    const unsubMatches = onSnapshot(collection(db, 'matches'), (snap) => {
+      setMatches(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match)));
+    });
+
+    return () => {
+      unsubTours();
+      unsubTeams();
+      unsubMatches();
+    };
   }, []);
 
   const handleQuickSignIn = async () => {
     await signInAnonymously(auth);
   };
 
-  const demoTournament: Tournament = {
-    id: 'tour_likoni_2026',
-    name: 'Likoni December Super Cup',
-    location: 'Likoni Grounds, Mombasa',
-    start_datetime: new Date(Date.now() + 86400000).toISOString(),
-    max_teams: 8,
-    official_ids: user ? [user.uid] : [],
-    status: 'Registration_Open',
-    created_at: new Date().toISOString(),
-  };
-
-  const demoHomeTeam: TournamentTeam = {
-    id: 'team_likoni_united',
-    tournament_id: demoTournament.id,
-    team_name: 'Likoni United FC',
-    is_registered_club: false,
-    authorized_official_ids: user ? [user.uid] : [],
-    staff: [],
-    roster: [
-      {
-        player_id: 'plr_1',
-        full_name: 'Juma Omar',
-        dob: '2004-05-12',
-        position: 'FWD',
-        jersey_number: 9,
-        is_captain: true,
-        consent_granted: true,
-      },
-    ],
-  };
-
-  const demoAwayTeam: TournamentTeam = {
-    id: 'team_shelly_beach',
-    tournament_id: demoTournament.id,
-    team_name: 'Shelly Beach Stars',
-    is_registered_club: false,
-    authorized_official_ids: [],
-    staff: [],
-    roster: [
-      {
-        player_id: 'plr_2',
-        full_name: 'Hassan Mwinyi',
-        dob: '2003-11-02',
-        position: 'MID',
-        jersey_number: 8,
-        is_captain: true,
-        consent_granted: true,
-      },
-    ],
-  };
-
-  const demoMatch: Match = {
-    id: 'match_01',
-    tournament_id: demoTournament.id,
-    home_team_id: demoHomeTeam.id,
-    away_team_id: demoAwayTeam.id,
-    home_score: 2,
-    away_score: 1,
-    home_lineup_ids: ['plr_1'],
-    away_lineup_ids: ['plr_2'],
-    events: [],
-    status: 'Pending',
-    confirm_count: 4,
-    dispute_count: 0,
-  };
+  const activeTournament = tournaments[0];
+  const activeHomeTeam = teams[0];
+  const activeAwayTeam = teams[1] || teams[0];
+  const activeMatch = matches[0];
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-gray-900 pb-24">
@@ -109,21 +74,57 @@ export function App() {
 
       <main className="p-4">
         {activeTab === 'setup' && <TournamentSetup />}
-        {activeTab === 'roster' && <TeamRosterForm tournament={demoTournament} team={demoHomeTeam} />}
+
+        {activeTab === 'roster' && (
+          activeTournament && activeHomeTeam ? (
+            <TeamRosterForm tournament={activeTournament} team={activeHomeTeam} />
+          ) : (
+            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
+              Create a tournament and register a team first to manage squads.
+            </div>
+          )
+        )}
+
         {activeTab === 'teamsheet' && (
-          <MatchTeamsheet tournament={demoTournament} match={demoMatch} homeTeam={demoHomeTeam} awayTeam={demoAwayTeam} />
+          activeTournament && activeMatch && activeHomeTeam && activeAwayTeam ? (
+            <MatchTeamsheet
+              tournament={activeTournament}
+              match={activeMatch}
+              homeTeam={activeHomeTeam}
+              awayTeam={activeAwayTeam}
+            />
+          ) : (
+            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
+              No scheduled matches yet.
+            </div>
+          )
         )}
+
         {activeTab === 'validate' && (
-          <FanValidationCard tournament={demoTournament} match={demoMatch} homeTeamName={demoHomeTeam.team_name} awayTeamName={demoAwayTeam.team_name} />
+          activeTournament && activeMatch && activeHomeTeam && activeAwayTeam ? (
+            <FanValidationCard
+              tournament={activeTournament}
+              match={activeMatch}
+              homeTeamName={activeHomeTeam.team_name}
+              awayTeamName={activeAwayTeam.team_name}
+            />
+          ) : (
+            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
+              No match results waiting for verification.
+            </div>
+          )
         )}
+
+        {activeTab === 'passport' && <PlayerPassportForm />}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-gray-200 grid grid-cols-4 text-[11px] font-medium">
+      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-gray-200 grid grid-cols-5 text-[10px] font-medium">
         {[
           { id: 'setup' as const, label: 'Tournaments', icon: Trophy },
           { id: 'roster' as const, label: 'Teams', icon: Users },
           { id: 'teamsheet' as const, label: 'Match day', icon: ClipboardList },
           { id: 'validate' as const, label: 'Verify', icon: CheckCircle2 },
+          { id: 'passport' as const, label: 'Passport', icon: UserCheck },
         ].map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
