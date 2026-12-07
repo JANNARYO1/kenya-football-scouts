@@ -1,3 +1,4 @@
+import { syncOfficialMatchToPassports } from '../lib/syncPlayerStats';
 import React, { useState } from 'react';
 import { ThumbsUp, AlertTriangle, Check } from 'lucide-react';
 import { doc, updateDoc, increment, setDoc } from 'firebase/firestore';
@@ -46,6 +47,7 @@ export const FanValidationCard: React.FC<Props> = ({ tournament, match, homeTeam
         status: 'Official',
         verified_by_uid: currentUid,
       });
+      await syncOfficialMatchToPassports(tournament, match);
     } finally {
       setBusy(false);
     }

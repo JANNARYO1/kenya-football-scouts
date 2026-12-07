@@ -1,3 +1,4 @@
+import { syncOfficialMatchToPassports } from '../lib/syncPlayerStats';
 import React, { useState, useEffect } from 'react';
 import { Plus, CalendarPlus } from 'lucide-react';
 import { doc, updateDoc, addDoc, collection } from 'firebase/firestore';
@@ -123,7 +124,8 @@ export const MatchTeamsheet: React.FC<Props> = ({
         submitted_by_role: role,
         ...(isTournamentOfficial ? { verified_by_uid: currentUid } : {}),
       });
-      setFeedback(nextStatus === 'Official' ? 'Match published as official.' : 'Match sheet submitted for verification.');
+      if (nextStatus === 'Official') { await syncOfficialMatchToPassports(tournament, { ...match, home_score: Number(homeScore), away_score: Number(awayScore), home_lineup_ids: homeLineup, away_lineup_ids: awayLineup, events }); }
+      setFeedback(nextStatus === 'Official' ? 'Match published as official and synced to player passports.' : 'Match sheet submitted for verification.');
     } catch (err: any) {
       setFeedback(`Error: ${err.message}`);
     } finally {
