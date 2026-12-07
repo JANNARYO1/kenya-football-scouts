@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
-import { collection, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
+import { collection, onSnapshot, query } from 'firebase/firestore';
 import { Trophy, Users, ClipboardList, CheckCircle2, UserCheck } from 'lucide-react';
 import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
@@ -15,110 +15,89 @@ type Tab = 'setup' | 'roster' | 'teamsheet' | 'validate' | 'passport';
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('setup');
-  const [tournaments, setTournaments] = useState<Tournament[]>([]);
-  const [teams, setTeams] = useState<TournamentTeam[]>([]);
-  const [matches, setMatches] = useState<Match[]>([]);
+  const [liveTournaments, setLiveTournaments] = useState<Tournament[]>([]);
+  const [liveTeams, setLiveTeams] = useState<TournamentTeam[]>([]);
+  const [selectedTeamId, setSelectedTeamId] = useState<string>('');
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
   }, []);
 
   useEffect(() => {
-    const qTours = query(collection(db, 'tournaments'), orderBy('created_at', 'desc'), limit(10));
-    const unsubTours = onSnapshot(qTours, (snap) => {
-      setTournaments(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Tournament)));
+    const unsubT = onSnapshot(query(collection(db, 'tournaments')), (snap) => {
+      setLiveTournaments(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Tournament)));
     });
-
-    const unsubTeams = onSnapshot(collection(db, 'tournament_teams'), (snap) => {
-      setTeams(snap.docs.map((d) => ({ id: d.id, ...d.data() } as TournamentTeam)));
+    const unsubTeams = onSnapshot(query(collection(db, 'tournament_teams')), (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as TournamentTeam));
+      setLiveTeams(list);
+      if (list.length > 0 && !selectedTeamId) setSelectedTeamId(list[0].id);
     });
-
-    const unsubMatches = onSnapshot(collection(db, 'matches'), (snap) => {
-      setMatches(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match)));
-    });
-
-    return () => {
-      unsubTours();
-      unsubTeams();
-      unsubMatches();
-    };
+    return () => { unsubT(); unsubTeams(); };
   }, []);
 
   const handleQuickSignIn = async () => {
-    await signInAnonymously(auth);
+    try { await signInAnonymously(auth); } catch (e: any) { alert(e.message); }
   };
 
-  const activeTournament = tournaments[0];
-  const activeHomeTeam = teams[0];
-  const activeAwayTeam = teams[1] || teams[0];
-  const activeMatch = matches[0];
+  const demoTournament: Tournament = {
+    id: 'tour_likoni_2026', name: 'Likoni December Super Cup', location: 'Likoni Grounds, Mombasa',
+    start_datetime: new Date(Date.now() + 86400000).toISOString(), max_teams: 8,
+    official_ids: user ? [user.uid] : [], status: 'Registration_Open', created_at: new Date().toISOString(),
+  };
+
+  const demoHomeTeam: TournamentTeam = {
+    id: 'team_likoni_united', tournament_id: demoTournament.id, team_name: 'Likoni United FC',
+    is_registered_club: false, authorized_official_ids: user ? [user.uid] : [], staff: [],
+    roster: [{ player_id: 'plr_1', full_name: 'Juma Omar', dob: '2004-05-12', position: 'FWD', jersey_number: 9, is_captain: true, consent_granted: true }],
+  };
+
+  const demoAwayTeam: TournamentTeam = {
+    id: 'team_shelly_beach', tournament_id: demoTournament.id, team_name: 'Shelly Beach Stars',
+    is_registered_club: false, authorized_official_ids: [], staff: [],
+    roster: [{ player_id: 'plr_2', full_name: 'Hassan Mwinyi', dob: '2003-11-02', position: 'MID', jersey_number: 8, is_captain: true, consent_granted: true }],
+  };
+
+  const demoMatch: Match = {
+    id: 'match_01', tournament_id: demoTournament.id, home_team_id: demoHomeTeam.id, away_team_id: demoAwayTeam.id,
+    home_score: 2, away_score: 1, home_lineup_ids: ['plr_1'], away_lineup_ids: ['plr_2'], events: [],
+    status: 'Pending', confirm_count: 4, dispute_count: 0,
+  };
+  const activeTeam = liveTeams.find((t) => t.id === selectedTeamId) || liveTeams[0] || demoHomeTeam;
+  const activeTeamTournament =
+    liveTournaments.find((tr) => tr.id === activeTeam.tournament_id) || liveTournaments[0] || demoTournament;
 
   return (
     <div className="min-h-screen bg-[#F8F9FA] text-gray-900 pb-24">
       <header className="sticky top-0 z-20 bg-[#0F9D58] text-white px-4 py-3.5 flex items-center justify-between">
         <span className="text-base font-bold tracking-tight">KFS Scouts</span>
-
         {user ? (
-          <span className="text-xs font-medium bg-white/15 px-2.5 py-1 rounded-full">
-            {user.uid.slice(0, 6)}
-          </span>
+          <span className="text-xs font-medium bg-white/15 px-2.5 py-1 rounded-full">{user.uid.slice(0, 6)}</span>
         ) : (
-          <button
-            onClick={handleQuickSignIn}
-            className="text-sm font-medium text-white/95 hover:text-white"
-          >
-            Sign in
-          </button>
+          <button onClick={handleQuickSignIn} className="text-sm font-medium text-white/95 hover:text-white">Sign in</button>
         )}
       </header>
 
       <main className="p-4">
         {activeTab === 'setup' && <TournamentSetup />}
-
         {activeTab === 'roster' && (
-          activeTournament && activeHomeTeam ? (
-            <TeamRosterForm tournament={activeTournament} team={activeHomeTeam} />
-          ) : (
-            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
-              Create a tournament and register a team first to manage squads.
-            </div>
-          )
+          <div className="max-w-md mx-auto space-y-4">
+            {liveTeams.length > 0 && (
+              <div className="bg-white rounded-2xl border border-gray-200/80 p-3.5 shadow-xs">
+                <label className="block text-xs font-medium text-gray-600 mb-1">Select team to manage</label>
+                <select value={activeTeam.id} onChange={(e) => setSelectedTeamId(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white">
+                  {liveTeams.map((tm) => <option key={tm.id} value={tm.id}>{tm.team_name}</option>)}
+                </select>
+              </div>
+            )}
+            <TeamRosterForm tournament={activeTeamTournament} team={activeTeam} />
+          </div>
         )}
-
-        {activeTab === 'teamsheet' && (
-          activeTournament && activeMatch && activeHomeTeam && activeAwayTeam ? (
-            <MatchTeamsheet
-              tournament={activeTournament}
-              match={activeMatch}
-              homeTeam={activeHomeTeam}
-              awayTeam={activeAwayTeam}
-            />
-          ) : (
-            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
-              No scheduled matches yet.
-            </div>
-          )
-        )}
-
-        {activeTab === 'validate' && (
-          activeTournament && activeMatch && activeHomeTeam && activeAwayTeam ? (
-            <FanValidationCard
-              tournament={activeTournament}
-              match={activeMatch}
-              homeTeamName={activeHomeTeam.team_name}
-              awayTeamName={activeAwayTeam.team_name}
-            />
-          ) : (
-            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-6 text-center text-sm text-gray-500">
-              No match results waiting for verification.
-            </div>
-          )
-        )}
-
+        {activeTab === 'teamsheet' && <MatchTeamsheet tournament={demoTournament} match={demoMatch} homeTeam={demoHomeTeam} awayTeam={demoAwayTeam} />}
+        {activeTab === 'validate' && <FanValidationCard tournament={demoTournament} match={demoMatch} homeTeamName={demoHomeTeam.team_name} awayTeamName={demoAwayTeam.team_name} />}
         {activeTab === 'passport' && <PlayerPassportForm />}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-gray-200 grid grid-cols-5 text-[10px] font-medium">
+      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-gray-200 grid grid-cols-5 text-[11px] font-medium">
         {[
           { id: 'setup' as const, label: 'Tournaments', icon: Trophy },
           { id: 'roster' as const, label: 'Teams', icon: Users },
@@ -128,13 +107,7 @@ export function App() {
         ].map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              className={`flex flex-col items-center py-2.5 gap-1 ${
-                active ? 'text-[#0F9D58] font-semibold' : 'text-gray-500'
-              }`}
-            >
+            <button key={id} onClick={() => setActiveTab(id)} className={`flex flex-col items-center py-2.5 gap-1 ${active ? 'text-[#0F9D58] font-semibold' : 'text-gray-500'}`}>
               <Icon className="w-4 h-4" />
               {label}
             </button>
