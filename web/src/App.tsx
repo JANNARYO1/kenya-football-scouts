@@ -296,14 +296,15 @@ export function App() {
         {activeTab === 'passport' && <PlayerPassportForm />}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-gray-200 grid grid-cols-5 text-[11px] font-medium">
+      <nav className="fixed bottom-0 inset-x-0 z-20 bg-white border-t border-gray-200 grid {user?.uid === PRIMARY_ADMIN_UID ? 'grid-cols-6' : 'grid-cols-5'} text-[11px] font-medium">
         {[
           { id: 'setup' as const, label: 'Tournaments', icon: Trophy },
           { id: 'roster' as const, label: 'Teams', icon: Users },
           { id: 'teamsheet' as const, label: 'Match day', icon: ClipboardList },
           { id: 'validate' as const, label: 'Verify', icon: CheckCircle2 },
           { id: 'passport' as const, label: 'Passport', icon: UserCheck },
-        ].map(({ id, label, icon: Icon }) => {
+          ...(user?.uid === PRIMARY_ADMIN_UID ? [{ id: 'admin' as const, label: 'Admin', icon: Shield }] : []),
+].map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button key={id} onClick={() => setActiveTab(id)} className={`flex flex-col items-center py-2.5 gap-1 ${active ? 'text-[#0F9D58] font-semibold' : 'text-gray-500'}`}>
