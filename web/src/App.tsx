@@ -7,8 +7,9 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { Trophy, Users, ClipboardList, CheckCircle2, UserCheck, Shield } from 'lucide-react';
-import { auth } from './lib/firebase';
+import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
 import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
@@ -25,11 +26,50 @@ export function App() {
   const [showAuthPanel, setShowAuthPanel] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<string>('');
 
+  const [tournaments, setTournaments] = useState<Tournament[]>([]);
+  const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+  const [selectedMatchId, setSelectedMatchId] = useState<string>('');
+
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
     });
   }, []);
+
+  useEffect(() => {
+    const unsubTournaments = onSnapshot(collection(db, 'tournaments'), (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Tournament));
+      setTournaments(list);
+      if (list.length > 0 && !list.some((t) => t.id === selectedTournamentId)) {
+        setSelectedTournamentId(list[0].id);
+      } else if (list.length === 0) {
+        setSelectedTournamentId('');
+      }
+    });
+
+    const unsubTeams = onSnapshot(collection(db, 'tournament_teams'), (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as TournamentTeam));
+      setTeams(list);
+    });
+
+    const unsubMatches = onSnapshot(collection(db, 'matches'), (snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match));
+      setMatches(list);
+      if (list.length > 0 && !list.some((m) => m.id === selectedMatchId)) {
+        setSelectedMatchId(list[0].id);
+      } else if (list.length === 0) {
+        setSelectedMatchId('');
+      }
+    });
+
+    return () => {
+      unsubTournaments();
+      unsubTeams();
+      unsubMatches();
+    };
+  }, [selectedTournamentId, selectedMatchId]);
 
   const handleGoogleAuth = async () => {
     setAuthNotice('');
@@ -53,72 +93,19 @@ export function App() {
   };
 
   const isPrimaryAdmin = user?.uid === PRIMARY_ADMIN_UID;
-
-  const demoTournament: Tournament = {
-    id: 'tour_likoni_2026',
-    name: 'Likoni December Super Cup',
-    location: 'Likoni Grounds, Mombasa',
-    start_datetime: new Date(Date.now() + 86400000).toISOString(),
-    max_teams: 8,
-    official_ids: user ? [user.uid] : [],
-    status: 'Registration_Open',
-    created_at: new Date().toISOString(),
-  };
-
-  const demoHomeTeam: TournamentTeam = {
-    id: 'team_likoni_united',
-    tournament_id: demoTournament.id,
-    team_name: 'Likoni United FC',
-    is_registered_club: false,
-    authorized_official_ids: user ? [user.uid] : [],
-    staff: [],
-    roster: [
-      {
-        player_id: 'plr_1',
-        full_name: 'Juma Omar',
-        dob: '2004-05-12',
-        position: 'FWD',
-        jersey_number: 9,
-        is_captain: true,
-        consent_granted: true,
-      },
-    ],
-  };
-
-  const demoAwayTeam: TournamentTeam = {
-    id: 'team_shelly_beach',
-    tournament_id: demoTournament.id,
-    team_name: 'Shelly Beach Stars',
-    is_registered_club: false,
-    authorized_official_ids: [],
-    staff: [],
-    roster: [
-      {
-        player_id: 'plr_2',
-        full_name: 'Hassan Mwinyi',
-        dob: '2003-11-02',
-        position: 'MID',
-        jersey_number: 8,
-        is_captain: true,
-        consent_granted: true,
-      },
-    ],
-  };
-
-  const demoMatch: Match = {
-    id: 'match_01',
-    tournament_id: demoTournament.id,
-    home_team_id: demoHomeTeam.id,
-    away_team_id: demoAwayTeam.id,
-    home_score: 2,
-    away_score: 1,
-    home_lineup_ids: ['plr_1'],
-    away_lineup_ids: ['plr_2'],
-    events: [],
-    status: 'Pending',
-    confirm_count: 4,
-    dispute_count: 0,
-  };
+  const activeTournament = tournaments.find((t) => t.id === selectedTournamentId) || tournaments[0];
+  const tournamentTeams = activeTournament
+    ? teams.filter((tm) => tm.tournament_id === activeTournament.id)
+    : teams;
+  const activeTeam = tournamentTeams[0];
+  const tournamentMatches = activeTournament
+    ? matches.filter((m) => m.tournament_id === activeTournament.id)
+    : matches;
+  const activeMatch = tournamentMatches.find((m) => m.id === selectedMatchId) || tournamentMatches[0];
+  const homeTeam = tournamentTeams.find((tm) => tm.id === activeMatch?.home_team_id) || tournamentTeams[0];
+  const awayTeam =
+    tournamentTeams.find((tm) => tm.id === activeMatch?.away_team_id) ||
+    tournamentTeams.find((tm) => tm.id !== homeTeam?.id);
 
   const navTabs = [
     { id: 'setup' as const, label: 'Tournaments', icon: Trophy },
@@ -177,7 +164,7 @@ export function App() {
             <button
               type="button"
               onClick={handleGoogleAuth}
-              className="w-full border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 font-semibold py-2 rounded-xl text-xs"
+              className="w-full border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 font-semibold py-2.5 rounded-xl text-xs"
             >
               Continue with Google
             </button>
@@ -208,26 +195,48 @@ export function App() {
         )}
 
         {activeTab === 'setup' && <TournamentSetup />}
-        {activeTab === 'roster' && <TeamRosterForm tournament={demoTournament} team={demoHomeTeam} />}
-        {activeTab === 'teamsheet' && (
-          <MatchTeamsheet
-            tournament={demoTournament}
-            match={demoMatch}
-            homeTeam={demoHomeTeam}
-            awayTeam={demoAwayTeam}
-          />
-        )}
-        {activeTab === 'validate' && (
-          <FanValidationCard
-            tournament={demoTournament}
-            match={demoMatch}
-            homeTeamName={demoHomeTeam.team_name}
-            awayTeamName={demoAwayTeam.team_name}
-          />
-        )}
+
+        {activeTab === 'roster' &&
+          (activeTournament && activeTeam ? (
+            <TeamRosterForm tournament={activeTournament} team={activeTeam} />
+          ) : (
+            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-4 text-xs text-gray-600">
+              No active tournament or team in Firestore yet. Create a tournament first.
+            </div>
+          ))}
+
+        {activeTab === 'teamsheet' &&
+          (activeTournament && activeMatch && homeTeam && awayTeam ? (
+            <MatchTeamsheet
+              tournament={activeTournament}
+              match={activeMatch}
+              homeTeam={homeTeam}
+              awayTeam={awayTeam}
+            />
+          ) : (
+            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-4 text-xs text-gray-600">
+              No live match in Firestore yet. Create a tournament and teams first.
+            </div>
+          ))}
+
+        {activeTab === 'validate' &&
+          (activeTournament && activeMatch && homeTeam && awayTeam ? (
+            <FanValidationCard
+              tournament={activeTournament}
+              match={activeMatch}
+              homeTeamName={homeTeam.team_name}
+              awayTeamName={awayTeam.team_name}
+            />
+          ) : (
+            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-4 text-xs text-gray-600">
+              No match available for verification yet.
+            </div>
+          ))}
+
         {activeTab === 'passport' && <PlayerPassportForm />}
+
         {activeTab === 'admin' && isPrimaryAdmin && (
-          <AdminConsole tournaments={[demoTournament]} teams={[demoHomeTeam, demoAwayTeam]} matches={[demoMatch]} />
+          <AdminConsole tournaments={tournaments} teams={teams} matches={matches} />
         )}
       </main>
 
