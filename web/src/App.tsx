@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import {
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { collection, onSnapshot, query } from 'firebase/firestore';
 import { Trophy, Users, ClipboardList, CheckCircle2, UserCheck } from 'lucide-react';
 import { auth, db } from './lib/firebase';
@@ -20,6 +29,10 @@ export function App() {
   const [liveMatches, setLiveMatches] = useState<Match[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState<string>('');
   const [selectedMatchId, setSelectedMatchId] = useState<string>('');
+  const [showAuthPanel, setShowAuthPanel] = useState<boolean>(false);
+  const [authEmail, setAuthEmail] = useState<string>('');
+  const [authPassword, setAuthPassword] = useState<string>('');
+  const [authNotice, setAuthNotice] = useState<string>('');
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
@@ -41,6 +54,33 @@ export function App() {
     });
     return () => { unsubT(); unsubTeams(); unsubMatches(); };
   }, []);
+
+  const handleEmailAuth = async (mode: 'login' | 'register') => {
+    setAuthNotice('');
+    try {
+      if (mode === 'login') {
+        await signInWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        setAuthNotice('Signed in. Your official or player account UID is active.');
+      } else {
+        await createUserWithEmailAndPassword(auth, authEmail.trim(), authPassword);
+        setAuthNotice('Account created. Share your UID if you are joining as a Tournament Official.');
+      }
+      setShowAuthPanel(false);
+    } catch (e: any) {
+      setAuthNotice(e.message);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setAuthNotice('');
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      setAuthNotice('Signed in with Google.');
+      setShowAuthPanel(false);
+    } catch (e: any) {
+      setAuthNotice(e.message);
+    }
+  };
 
   const handleQuickSignIn = async () => {
     try { await signInAnonymously(auth); } catch (e: any) { alert(e.message); }
@@ -88,14 +128,111 @@ export function App() {
     <div className="min-h-screen bg-[#F8F9FA] text-gray-900 pb-24">
       <header className="sticky top-0 z-20 bg-[#0F9D58] text-white px-4 py-3.5 flex items-center justify-between">
         <span className="text-base font-bold tracking-tight">KFS Scouts</span>
-        {user ? (
-          <span className="text-xs font-medium bg-white/15 px-2.5 py-1 rounded-full">{user.uid.slice(0, 6)}</span>
-        ) : (
-          <button onClick={handleQuickSignIn} className="text-sm font-medium text-white/95 hover:text-white">Sign in</button>
-        )}
+        <button
+          type="button"
+          onClick={() => setShowAuthPanel((v) => !v)}
+          className="text-xs font-medium bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-full"
+        >
+          {user ? `Account (${user.uid.slice(0, 6)})` : 'Sign in'}
+        </button>
       </header>
 
-      <main className="p-4">
+      <main className="p-4 space-y-4">
+        {showAuthPanel && (
+          <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-gray-900">Account & official sign-in</h2>
+              <button
+                type="button"
+                onClick={() => setShowAuthPanel(false)}
+                className="text-xs text-gray-500"
+              >
+                Close
+              </button>
+            </div>
+            <p className="text-xs text-gray-600">
+              Sign in as a Tournament Official (up to 3 per tournament), Team Official, or Player.
+            </p>
+            {user && (
+              <div className="bg-gray-50 border border-gray-200 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-gray-500">Your Official / User UID</p>
+                  <p className="text-xs font-mono text-gray-900 truncate">{user.uid}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(user.uid);
+                    setAuthNotice('Copied your UID to clipboard.');
+                  }}
+                  className="text-xs font-semibold bg-gray-900 text-white px-2.5 py-1.5 rounded-lg shrink-0"
+                >
+                  Copy UID
+                </button>
+              </div>
+            )}
+            <input
+              type="email"
+              placeholder="Official or player email"
+              value={authEmail}
+              onChange={(e) => setAuthEmail(e.target.value)}
+              className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-900"
+            />
+            <input
+              type="password"
+              placeholder="Password (6+ characters)"
+              value={authPassword}
+              onChange={(e) => setAuthPassword(e.target.value)}
+              className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-900"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleEmailAuth('login')}
+                className="bg-[#0F9D58] text-white font-semibold py-2 rounded-xl text-xs"
+              >
+                Official / User Log in
+              </button>
+              <button
+                type="button"
+                onClick={() => handleEmailAuth('register')}
+                className="bg-gray-900 text-white font-semibold py-2 rounded-xl text-xs"
+              >
+                Create account
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={handleGoogleAuth}
+              className="w-full border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 font-semibold py-2 rounded-xl text-xs"
+            >
+              Continue with Google
+            </button>
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button
+                type="button"
+                onClick={handleQuickSignIn}
+                className="text-gray-600 underline"
+              >
+                Quick guest sign-in
+              </button>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => signOut(auth)}
+                  className="text-red-600 font-medium"
+                >
+                  Sign out
+                </button>
+              )}
+            </div>
+            {authNotice && (
+              <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                {authNotice}
+              </p>
+            )}
+          </div>
+        )}
         {activeTab === 'setup' && <TournamentSetup />}
         {activeTab === 'roster' && (
           <div className="max-w-md mx-auto space-y-4">
