@@ -28,28 +28,37 @@ export function App() {
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
 
+  useEffect(() => {
+    if (!window.history.state || !('kfsRoot' in window.history.state)) {
+      window.history.replaceState({ kfsRoot: true, tournamentId: null }, '');
+    }
+  }, []);
+
+  const deselectTournamentView = () => {
+    setSelectedTournament(null);
+    setActiveTab((prev) =>
+      prev === 'roster' || prev === 'teamsheet' || prev === 'validate' ? 'home' : prev
+    );
+  };
+
   const handleSelectTournament = (tournament: Tournament | null) => {
-    setSelectedTournament(tournament);
     if (tournament) {
-      window.history.pushState({ kfsTournamentSelected: true }, '');
+      setSelectedTournament(tournament);
+      window.history.pushState({ kfsRoot: true, tournamentId: tournament.id }, '');
     } else {
-      setActiveTab((prev) =>
-        prev === 'roster' || prev === 'teamsheet' || prev === 'validate' ? 'home' : prev
-      );
+      deselectTournamentView();
+      if (window.history.state?.tournamentId) {
+        window.history.back();
+      }
     }
   };
 
   useEffect(() => {
-    const onPopState = () => {
-      setSelectedTournament((current) => {
-        if (current) {
-          setActiveTab((prev) =>
-            prev === 'roster' || prev === 'teamsheet' || prev === 'validate' ? 'home' : prev
-          );
-          return null;
-        }
-        return null;
-      });
+    const onPopState = (event: PopStateEvent) => {
+      const nextTournamentId = event.state?.tournamentId ?? null;
+      if (!nextTournamentId) {
+        deselectTournamentView();
+      }
     };
 
     window.addEventListener('popstate', onPopState);
