@@ -8,7 +8,7 @@ interface Props {
   uid: string | null;
   myPassport: UserPassport | null;
   selectedTournament: Tournament | null;
-  onSelectTournament: (tournament: Tournament) => void;
+  onSelectTournament: (tournament: Tournament | null) => void;
   onOpenCreateTournament: () => void;
   onSignIn: () => void;
 }
@@ -106,46 +106,48 @@ export const LandingView: React.FC<Props> = ({
 
   return (
     <div className="max-w-md mx-auto space-y-4">
-      {/* Search Bar & Create Tournament Button */}
-      <div className="bg-[#0E1512] border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="bg-black/60 backdrop-blur-md rounded-2xl p-4 space-y-3">
         <div className="relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-black/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             placeholder="Search local area tournament by name or venue..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white text-slate-900 placeholder:text-slate-400 rounded-full pl-10 pr-4 py-2.5 text-xs font-medium focus:outline-none"
+            className="w-full bg-white text-black placeholder:text-black/50 rounded-full pl-10 pr-4 py-2.5 text-xs font-medium focus:outline-none"
           />
         </div>
 
         <button
           type="button"
           onClick={() => (uid ? onOpenCreateTournament() : onSignIn())}
-          className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold uppercase tracking-wider py-2.5 rounded-xl text-xs"
+          className="w-full flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold uppercase tracking-wider py-2.5 rounded-xl text-xs"
         >
           <Plus className="w-4 h-4" />
           Create Tournament
         </button>
       </div>
 
-      {/* Matching Tournaments List */}
-      <div className="bg-[#0E1512] border border-slate-800 rounded-2xl p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+      <div className="bg-black/60 backdrop-blur-md rounded-2xl p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
             Local Tournaments
           </span>
           {selectedTournament && (
-            <span className="text-[11px] font-semibold text-emerald-400">
-              Active: {selectedTournament.name}
-            </span>
+            <button
+              type="button"
+              onClick={() => onSelectTournament(null)}
+              className="text-[11px] font-bold uppercase px-2.5 py-1 rounded-lg bg-emerald-950/90 text-emerald-300"
+            >
+              Deselect
+            </button>
           )}
         </div>
 
         {loading ? (
-          <p className="text-center text-xs text-slate-400 py-6">Loading tournaments...</p>
+          <p className="text-center text-xs text-white/75 py-6">Loading tournaments...</p>
         ) : filtered.length === 0 ? (
-          <p className="text-center text-xs text-slate-400 py-6">
+          <p className="text-center text-xs text-white/75 py-6">
             No tournaments found{searchQuery ? ` matching "${searchQuery}"` : ''}.
           </p>
         ) : (
@@ -154,10 +156,8 @@ export const LandingView: React.FC<Props> = ({
             return (
               <div
                 key={t.id}
-                className={`rounded-xl border p-3 space-y-2 transition ${
-                  isSelected
-                    ? 'bg-emerald-950/40 border-emerald-500/50'
-                    : 'bg-[#090D16] border-slate-800'
+                className={`rounded-xl p-3 space-y-2 transition ${
+                  isSelected ? 'bg-emerald-950/75' : 'bg-black/65'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -166,18 +166,18 @@ export const LandingView: React.FC<Props> = ({
                       <Trophy className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       {t.name}
                     </h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
+                    <p className="text-[11px] text-white/75 mt-0.5">
                       {t.location} • {t.max_teams} Teams • {t.status.replace('_', ' ')}
                     </p>
                   </div>
 
                   <button
                     type="button"
-                    onClick={() => onSelectTournament(t)}
+                    onClick={() => onSelectTournament(isSelected ? null : t)}
                     className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase ${
                       isSelected
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                        ? 'bg-emerald-500 text-black'
+                        : 'bg-emerald-950/90 text-emerald-300 hover:bg-emerald-900'
                     }`}
                   >
                     {isSelected ? 'Selected' : 'Open'}
@@ -199,16 +199,15 @@ export const LandingView: React.FC<Props> = ({
         )}
 
         {requestStatus && (
-          <p className="text-xs text-emerald-400 bg-emerald-950/50 border border-emerald-500/30 rounded-lg px-3 py-2">
+          <p className="text-xs text-emerald-300 bg-emerald-950/80 rounded-lg px-3 py-2">
             {requestStatus}
           </p>
         )}
       </div>
 
-      {/* Organizer Approval Box for Pending Join Requests */}
       {isOrganizer && joinRequests.some((r) => r.status === 'Pending') && (
-        <div className="bg-[#0E1512] border border-amber-500/40 rounded-2xl p-4 space-y-2.5">
-          <h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+        <div className="bg-black/65 backdrop-blur-md rounded-2xl p-4 space-y-2.5">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
             <Users className="w-3.5 h-3.5" /> Team Join Requests
           </h4>
           {joinRequests
@@ -216,16 +215,16 @@ export const LandingView: React.FC<Props> = ({
             .map((req) => (
               <div
                 key={req.id}
-                className="flex items-center justify-between bg-[#090D16] border border-slate-800 rounded-xl px-3 py-2 text-xs"
+                className="flex items-center justify-between bg-black/70 rounded-xl px-3 py-2 text-xs"
               >
                 <div>
                   <p className="font-bold text-white">{req.team_name}</p>
-                  <p className="text-[11px] text-slate-400">Official: {req.contact_official_name}</p>
+                  <p className="text-[11px] text-white/75">Official: {req.contact_official_name}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => handleApproveRequest(req)}
-                  className="inline-flex items-center gap-1 bg-emerald-500 text-slate-950 font-bold px-2.5 py-1 rounded-lg"
+                  className="inline-flex items-center gap-1 bg-emerald-500 text-black font-bold px-2.5 py-1 rounded-lg"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> Approve
                 </button>

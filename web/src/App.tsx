@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
-import { Home, Users, ClipboardList, CheckSquare, IdCard, LogIn, Shield, Info } from 'lucide-react';
+import { Home, Users, ClipboardList, CheckSquare, IdCard, LogIn, Shield } from 'lucide-react';
 import { auth, db } from './lib/firebase';
 import { LandingView } from './components/LandingView';
 import { AboutModal } from './components/AboutModal';
@@ -119,21 +119,27 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#070B09] text-slate-100 pb-24">
-      <header className="sticky top-0 z-20 bg-[#070B09]/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between gap-2">
+    <div
+      className="min-h-screen bg-black bg-cover bg-center bg-no-repeat text-white pb-24"
+      style={{
+        backgroundImage:
+          "linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 26, 12, 0.84)), url('/images/kick-bg.jpg')",
+      }}
+    >
+      <header className="sticky top-0 z-20 bg-black/70 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('home')}
           className="flex items-center gap-2 text-left min-w-0"
         >
           <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0">
-            <Shield className="w-5 h-5 text-slate-950" />
+            <Shield className="w-5 h-5 text-black" />
           </div>
           <div className="truncate">
             <h1 className="text-base font-extrabold uppercase tracking-wider text-white leading-none">
               KFS <span className="text-emerald-400">SCOUTS</span>
             </h1>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-0.5 truncate">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-emerald-200/80 mt-0.5 truncate">
               Scouting Platform
             </p>
           </div>
@@ -143,17 +149,17 @@ export function App() {
           <button
             type="button"
             onClick={() => setShowAbout(true)}
-            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 hover:text-white bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-700"
+            aria-label="About"
+            className="w-8 h-8 inline-flex items-center justify-center text-sm font-extrabold text-emerald-400 hover:text-white bg-black/60 hover:bg-emerald-950/80 rounded-full"
           >
-            <Info className="w-3.5 h-3.5 text-emerald-400" />
-            About
+            ?
           </button>
 
           {user ? (
             <button
               type="button"
               onClick={() => !myPassport && setShowCreatePassport(true)}
-              className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1.5 rounded-lg border border-emerald-500/40"
+              className="text-[11px] font-mono font-bold text-emerald-400 bg-black/60 px-2.5 py-1.5 rounded-lg"
             >
               ID:{user.uid.slice(0, 6)}
             </button>
@@ -161,7 +167,7 @@ export function App() {
             <button
               type="button"
               onClick={() => signInAnonymously(auth)}
-              className="flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider px-3 py-1.5 rounded-xl"
+              className="flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold uppercase tracking-wider px-3 py-1.5 rounded-xl"
             >
               <LogIn className="w-3.5 h-3.5" /> Sign In
             </button>
@@ -185,7 +191,7 @@ export function App() {
           myManagedTeam ? (
             <TeamRosterForm tournament={selectedTournament} team={myManagedTeam} />
           ) : (
-            <p className="text-center text-xs text-slate-400 py-10">
+            <p className="text-center text-xs text-white/80 py-10">
               No team assigned to your account in {selectedTournament.name}.
             </p>
           )
@@ -200,7 +206,7 @@ export function App() {
               awayTeam={matchAwayTeam}
             />
           ) : (
-            <p className="text-center text-xs text-slate-400 py-10">
+            <p className="text-center text-xs text-white/80 py-10">
               No scheduled match found for {selectedTournament.name}.
             </p>
           )
@@ -215,7 +221,7 @@ export function App() {
               awayTeamName={matchAwayTeam.team_name}
             />
           ) : (
-            <p className="text-center text-xs text-slate-400 py-10">
+            <p className="text-center text-xs text-white/80 py-10">
               No match report pending verification in {selectedTournament.name}.
             </p>
           )
@@ -251,7 +257,7 @@ export function App() {
 
       <nav
         style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
-        className="fixed bottom-0 inset-x-0 z-20 bg-[#0A100D]/95 backdrop-blur-md border-t border-slate-800 grid text-[10px] font-bold"
+        className="fixed bottom-0 inset-x-0 z-20 bg-black/80 backdrop-blur-md grid text-[10px] font-bold"
       >
         {navItems.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
@@ -261,7 +267,7 @@ export function App() {
               type="button"
               onClick={() => setActiveTab(id)}
               className={`relative flex flex-col items-center py-2.5 gap-1 transition ${
-                active ? 'text-emerald-400' : 'text-slate-400 hover:text-slate-200'
+                active ? 'text-emerald-400' : 'text-white/75 hover:text-white'
               }`}
             >
               {active && <span className="absolute top-0 inset-x-2 h-0.5 bg-emerald-400 rounded-full" />}
