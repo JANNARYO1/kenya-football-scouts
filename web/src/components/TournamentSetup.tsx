@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Minus, Plus, UserPlus, Trash2, Users, ShieldCheck } from 'lucide-react';
+import { Check, Minus, Plus, UserPlus, Trash2, Users, ShieldCheck, CalendarPlus } from 'lucide-react';
 import { collection, addDoc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
-import type { Tournament, TournamentTeam } from '../../../shared/types';
+import type { Tournament, TournamentTeam, Match } from '../../../shared/types';
 
 export const TournamentSetup: React.FC = () => {
   const currentUid = auth.currentUser?.uid || '';
@@ -18,15 +18,25 @@ export const TournamentSetup: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
-  // Live tournaments & teams for registering team slots
+  // Live tournaments, teams & matches
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
   const [targetTournamentId, setTargetTournamentId] = useState('');
+
+  // Register team slot state
   const [teamName, setTeamName] = useState('');
   const [teamOfficialUid, setTeamOfficialUid] = useState('');
   const [isRegisteredClub, setIsRegisteredClub] = useState(false);
   const [savingTeam, setSavingTeam] = useState(false);
   const [teamMsg, setTeamMsg] = useState('');
+
+  // Schedule match fixture state
+  const [homeTeamId, setHomeTeamId] = useState('');
+  const [awayTeamId, setAwayTeamId] = useState('');
+  const [refereeUid, setRefereeUid] = useState('');
+  const [savingMatch, setSavingMatch] = useState(false);
+  const [matchMsg, setMatchMsg] = useState('');
 
   useEffect(() => {
     const unsubT = onSnapshot(
@@ -49,11 +59,53 @@ export const TournamentSetup: React.FC = () => {
       () => {}
     );
 
+    const unsubMatches = onSnapshot(
+      collection(db, 'matches'),
+      (snap) => {
+        setMatches(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match)));
+      },
+      () => {}
+    );
+
     return () => {
       unsubT();
       unsubTeams();
+      unsubMatches();
     };
   }, [targetTournamentId]);
+
+  const selectedTournament =
+    tournaments.find((t) => t.id === targetTournamentId) || tournaments[0] || null;
+
+  const teamsInSelected = selectedTournament
+    ? teams.filter((tm) => tm.tournament_id === selectedTournament.id)
+    : [];
+
+  const matchesInSelected = selectedTournament
+    ? matches.filter((m) => m.tournament_id === selectedTournament.id)
+    : [];
+
+  useEffect(() => {
+    if (teamsInSelected.length >= 2) {
+      if (!teamsInSelected.some((t) => t.id === homeTeamId)) {
+        setHomeTeamId(teamsInSelected[0].id);
+      }
+      if (!teamsInSelected.some((t) => t.id === awayTeamId) || awayTeamId === homeTeamId) {
+        const second = teamsInSelected.find((t) => t.id !== teamsInSelected[0].id);
+        if (second) setAwayTeamId(second.id);
+      }
+    } else {
+      setHomeTeamId('');
+      setAwayTeamId('');
+    }
+  }, [teamsInSelected, homeTeamId, awayTeamId]);
+
+  const isOfficialForSelected = Boolean(
+    selectedTournament && currentUid && selectedTournament.official_ids.includes(currentUid)
+  );
+  const isFull = Boolean(
+    selectedTournament && teamsInSelected.length >= selectedTournament.max_teams
+  );
 
   const handleAddOfficial = () => {
     const trimmed = backupOfficialUid.trim();
@@ -86,7 +138,7 @@ export const TournamentSetup: React.FC = () => {
         created_at: new Date().toISOString(),
       });
       setTargetTournamentId(docRef.id);
-      setStatusMsg('Tournament created. You can now add team slots below.');
+      setStatusMsg('Tournament created. Add team slots and schedule fixtures below.');
       setName('');
       setLocation('');
     } catch (err: any) {
@@ -95,18 +147,6 @@ export const TournamentSetup: React.FC = () => {
       setSaving(false);
     }
   };
-
-  const selectedTournament =
-    tournaments.find((t) => t.id === targetTournamentId) || tournaments[0] || null;
-  const teamsInSelected = selectedTournament
-    ? teams.filter((tm) => tm.tournament_id === selectedTournament.id)
-    : [];
-  const isOfficialForSelected = Boolean(
-    selectedTournament && currentUid && selectedTournament.official_ids.includes(currentUid)
-  );
-  const isFull = Boolean(
-    selectedTournament && teamsInSelected.length >= selectedTournament.max_teams
-  );
 
   const handleCreateTeam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,6 +186,54 @@ export const TournamentSetup: React.FC = () => {
       setSavingTeam(false);
     }
   };
+
+  const handleScheduleMatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTournament) {
+      setMatchMsg('Select a tournament first.');
+      return;
+    }
+    if (!isOfficialForSelected) {
+      setMatchMsg('Only an assigned tournament official can schedule matches.');
+      return;
+    }
+    if (!homeTeamId || !awayTeamId || homeTeamId === awayTeamId) {
+      setMatchMsg('Pick two different teams for home and away.');
+      return;
+    }
+
+    const trimmedRef = refereeUid.trim();
+    setSavingMatch(true);
+    try {
+      await addDoc(collection(db, 'matches'), {
+        tournament_id: selectedTournament.id,
+        home_team_id: homeTeamId,
+        away_team_id: awayTeamId,
+        ...(trimmedRef ? { referee_id: trimmedRef } : {}),
+        home_score: 0,
+        away_score: 0,
+        home_lineup_ids: [],
+        away_lineup_ids: [],
+        events: [],
+        status: 'Scheduled',
+        confirm_count: 0,
+        dispute_count: 0,
+      });
+      const homeLabel = teamsInSelected.find((t) => t.id === homeTeamId)?.team_name || homeTeamId;
+      const awayLabel = teamsInSelected.find((t) => t.id === awayTeamId)?.team_name || awayTeamId;
+      setMatchMsg(`Scheduled ${homeLabel} vs ${awayLabel}.`);
+      setRefereeUid('');
+    } catch (err: any) {
+      setMatchMsg(`Could not schedule match: ${err.message}`);
+    } finally {
+      setSavingMatch(false);
+    }
+  };
+
+  const getTeamName = (id: string) =>
+    teamsInSelected.find((t) => t.id === id)?.team_name ||
+    teams.find((t) => t.id === id)?.team_name ||
+    id;
 
   return (
     <div className="max-w-md mx-auto space-y-6">
@@ -343,6 +431,7 @@ export const TournamentSetup: React.FC = () => {
                 onChange={(e) => {
                   setTargetTournamentId(e.target.value);
                   setTeamMsg('');
+                  setMatchMsg('');
                 }}
                 className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
               >
@@ -428,6 +517,121 @@ export const TournamentSetup: React.FC = () => {
                     </div>
                     <span className="text-[11px] font-medium text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">
                       {tm.roster.length} players
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </form>
+      </div>
+
+      {/* 3. Schedule Match Fixture Card */}
+      <div className="space-y-3 pt-2 border-t border-gray-200">
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">Schedule match fixture</h2>
+            <p className="text-xs text-gray-500">
+              Create a fixture in the matches collection for registered teams
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-1 rounded-full">
+            <CalendarPlus className="w-3.5 h-3.5 text-[#0F9D58]" /> {matchesInSelected.length}
+          </span>
+        </div>
+
+        <form
+          onSubmit={handleScheduleMatch}
+          className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5"
+        >
+          {teamsInSelected.length < 2 ? (
+            <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
+              Register at least 2 teams in this tournament before scheduling a match.
+            </p>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Home team
+                  </label>
+                  <select
+                    value={homeTeamId}
+                    onChange={(e) => setHomeTeamId(e.target.value)}
+                    className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                  >
+                    {teamsInSelected.map((tm) => (
+                      <option key={tm.id} value={tm.id}>
+                        {tm.team_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Away team
+                  </label>
+                  <select
+                    value={awayTeamId}
+                    onChange={(e) => setAwayTeamId(e.target.value)}
+                    className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                  >
+                    {teamsInSelected.map((tm) => (
+                      <option key={tm.id} value={tm.id}>
+                        {tm.team_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">
+                  Assigned referee UID (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Paste referee user ID if assigned"
+                  value={refereeUid}
+                  onChange={(e) => setRefereeUid(e.target.value)}
+                  className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+                />
+              </div>
+
+              {matchMsg && (
+                <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                  {matchMsg}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={savingMatch || !selectedTournament}
+                className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
+              >
+                <CalendarPlus className="w-4 h-4" />
+                {savingMatch ? 'Scheduling...' : 'Schedule match'}
+              </button>
+            </>
+          )}
+
+          {matchesInSelected.length > 0 && (
+            <div className="pt-3 border-t border-gray-100 space-y-1.5">
+              <p className="text-xs font-semibold text-gray-700">
+                Scheduled matches ({matchesInSelected.length})
+              </p>
+              <ul className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                {matchesInSelected.map((m) => (
+                  <li
+                    key={m.id}
+                    className="flex items-center justify-between px-3 py-2 text-xs bg-gray-50"
+                  >
+                    <span className="font-semibold text-gray-900">
+                      {getTeamName(m.home_team_id)} vs {getTeamName(m.away_team_id)}
+                    </span>
+                    <span className="text-[11px] font-medium text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">
+                      {m.status}
                     </span>
                   </li>
                 ))}
