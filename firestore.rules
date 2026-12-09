@@ -6,52 +6,37 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // 1. Tournaments: Creator + up to 2 backup officials (max 3)
-    match /tournaments/{tournamentId} {
-      allow read: if true;
-      allow create: if isSignedIn()
-        && request.resource.data.official_ids.size() >= 1
-        && request.resource.data.official_ids.size() <= 3
-        && request.auth.uid in request.resource.data.official_ids;
-      allow update: if isSignedIn()
-        && request.auth.uid in resource.data.official_ids
-        && request.resource.data.official_ids.size() >= 1
-        && request.resource.data.official_ids.size() <= 3;
+    function getTournament(tId) {
+      return get(/databases/$(database)/documents/tournaments/$(tId)).data;
     }
 
-    // 2. Tournament Teams: Authorized team officials can edit roster only while Registration_Open
-    match /tournament_teams/{teamId} {
-      allow read: if true;
-      allow create: if isSignedIn();
-      allow update: if isSignedIn()
-        && request.auth.uid in resource.data.authorized_official_ids
-        && get(/databases/$(database)/documents/tournaments/$(resource.data.tournament_id)).data.status == 'Registration_Open';
+    function isTournamentOfficial(tId) {
+      return isSignedIn() && request.auth.uid in getTournament(tId).official_ids;
     }
 
-    // 3. Matches & Fan Votes
-    match /matches/{matchId} {
+    function isBeforeKickoff(tId) {
+      let t = getTournament(tId);
+      return t.status == 'Registration_Open' && request.time < timestamp.value(t.start_datetime);
+    }
+
+    match /tournament_teams/{teamDocId} {
       allow read: if true;
-      allow create: if isSignedIn();
+
+      allow create: if isTournamentOfficial(request.resource.data.tournament_id)
+                    && isBeforeKickoff(request.resource.data.tournament_id);
+
       allow update: if isSignedIn() && (
-        request.auth.uid in get(/databases/$(database)/documents/tournaments/$(resource.data.tournament_id)).data.official_ids
-        || resource.data.status != 'Official'
+        (
+          request.auth.uid in resource.data.authorized_official_ids
+          && isBeforeKickoff(resource.data.tournament_id)
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['authorized_official_ids'])
+        )
+        ||
+        (
+          isTournamentOfficial(resource.data.tournament_id)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authorized_official_ids'])
+        )
       );
-
-      match /votes/{userId} {
-        allow read: if true;
-        allow create: if isSignedIn()
-          && request.auth.uid == userId
-          && get(/databases/$(database)/documents/matches/$(matchId)).data.status != 'Official';
-      }
-    }
-
-    // 4. Player Passports: Players manage their own bio & clubs; career stats & tournament history are server-verified only
-    match /players/{playerId} {
-      allow read: if true;
-      allow create: if isSignedIn() && request.auth.uid == playerId;
-      allow update: if isSignedIn()
-        && request.auth.uid == playerId
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified_stats', 'career_stats', 'tournament_history']);
     }
   }
 }
