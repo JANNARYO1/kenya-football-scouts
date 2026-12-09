@@ -1,4 +1,4 @@
-import kickBg from './assets/kick-bg.jpg';
+import { BACKGROUNDS } from './assets/backgrounds';
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
