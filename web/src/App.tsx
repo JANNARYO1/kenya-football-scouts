@@ -1,4 +1,3 @@
-import { BACKGROUNDS } from './assets/backgrounds';
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
@@ -120,20 +119,14 @@ export function App() {
   ];
 
   return (
-    <div
-      className="min-h-screen bg-black bg-cover bg-center bg-no-repeat text-white pb-24"
-      style={{
-        backgroundImage:
-          "linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 26, 12, 0.84)), url('/images/kick-bg.jpg')",
-      }}
-    >
-      <header className="sticky top-0 z-20 bg-black/70 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
+    <div className="min-h-screen bg-gradient-to-b from-rose-50 via-white to-emerald-950/20 text-slate-900 pb-24" style={{ backgroundImage: "linear-gradient(180deg, rgba(255, 241, 242, 0.92) 0%, rgba(255, 255, 255, 0.88) 48%, rgba(6, 78, 59, 0.22) 100%)" }}>
+      <header className="sticky top-0 z-20 bg-emerald-950/25 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setActiveTab('home')}
           className="flex items-center gap-2 text-left min-w-0"
         >
-          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-600/35 backdrop-blur-sm flex items-center justify-center shrink-0">
             <Shield className="w-5 h-5 text-black" />
           </div>
           <div className="truncate">
