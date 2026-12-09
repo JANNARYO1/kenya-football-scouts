@@ -234,13 +234,15 @@ export function App() {
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium opacity-80 truncate">{selectedTournament.name}</span>
             <button
-              type="button"
-              onClick={handleToggleTournamentAlerts}
-              disabled={togglingAlerts || !activeUserId}
-              className={`px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition ${alertsEnabled ? 'bg-emerald-700/80 text-white' : 'bg-white/75 text-slate-900'}`}
-            >
-              {togglingAlerts ? "Saving..." : alertsEnabled ? "Alerts On" : "Turn On Alerts"}
-            </button>
+  type="button"
+  onClick={handleToggleTournamentAlerts}
+  disabled={togglingAlerts || !activeUserId}
+  aria-label={alertsEnabled ? "Notifications on" : "Notifications off"}
+  title={alertsEnabled ? "Notifications on" : "Notifications off"}
+  className={`w-9 h-9 rounded-full flex items-center justify-center text-base backdrop-blur-sm transition ${alertsEnabled ? "bg-emerald-700/85 text-white ring-2 ring-emerald-300/70" : "bg-white/75 text-slate-800 opacity-75"}`}
+>
+  🔔
+</button>
           </div>
           {liveAlert && (
             <div className="px-3 py-2 rounded-xl bg-emerald-950/85 text-white text-xs flex items-center justify-between gap-2 backdrop-blur-md">
