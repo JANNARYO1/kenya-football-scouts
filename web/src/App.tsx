@@ -16,6 +16,7 @@ import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
 import { PlayerPassportForm } from './components/PlayerPassportForm';
+import { ScoutDirectory } from './components/ScoutDirectory';
 import { AdminConsole, PRIMARY_ADMIN_UID } from './components/AdminConsole';
 import type { Tournament, TournamentTeam, Match } from '../../shared/types';
 
@@ -26,6 +27,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>('setup');
   const [showAuthPanel, setShowAuthPanel] = useState<boolean>(false);
   const [authNotice, setAuthNotice] = useState<string>('');
+  const [passportView, setPassportView] = useState<'my_passport' | 'scout_directory'>('scout_directory');
 
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
@@ -308,7 +310,35 @@ export function App() {
             </div>
           ))}
 
-        {activeTab === 'passport' && <PlayerPassportForm />}
+        {activeTab === 'passport' && (
+          <div className="max-w-md mx-auto space-y-3">
+            <div className="grid grid-cols-2 gap-1.5 bg-white p-1 rounded-xl border border-gray-200/80 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setPassportView('scout_directory')}
+                className={`py-2 rounded-lg text-xs font-semibold ${
+                  passportView === 'scout_directory'
+                    ? 'bg-[#0F9D58] text-white'
+                    : 'text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                Scout directory
+              </button>
+              <button
+                type="button"
+                onClick={() => setPassportView('my_passport')}
+                className={`py-2 rounded-lg text-xs font-semibold ${
+                  passportView === 'my_passport'
+                    ? 'bg-[#0F9D58] text-white'
+                    : 'text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                My passport
+              </button>
+            </div>
+            {passportView === 'scout_directory' ? <ScoutDirectory /> : <PlayerPassportForm />}
+          </div>
+        )}
 
         {activeTab === 'admin' && isPrimaryAdmin && (
           <AdminConsole tournaments={tournaments} teams={teams} matches={matches} />
