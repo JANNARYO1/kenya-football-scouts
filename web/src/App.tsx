@@ -13,7 +13,9 @@ import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
 import { TournamentStandings } from './components/TournamentStandings';
 import { FixtureScheduler } from './components/FixtureScheduler';
+import { TournamentTeamMatcher } from './components/TournamentTeamMatcher';
 import { TeamRosterForm } from './components/TeamRosterForm';
+import { TeamDirectoryRegister } from './components/TeamDirectoryRegister';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
 import { PlayerPassportForm } from './components/PlayerPassportForm';
@@ -243,7 +245,7 @@ export function App() {
             {activeTab === 'roster' && tournamentTeams.length > 1 && (
               <div className="pt-1">
                 <label className="block text-[11px] font-semibold text-gray-500 mb-1">
-                  Select team ({tournamentTeams.length})
+                  Select tournament team ({tournamentTeams.length})
                 </label>
                 <select
                   value={activeTeam?.id || ''}
@@ -265,6 +267,10 @@ export function App() {
           <div className="max-w-md mx-auto space-y-4">
             {activeTournament && (
               <>
+                <TournamentTeamMatcher
+                  tournament={activeTournament}
+                  existingTournamentTeams={tournamentTeams}
+                />
                 <TournamentStandings
                   tournament={activeTournament}
                   teams={tournamentTeams}
@@ -281,14 +287,14 @@ export function App() {
           </div>
         )}
 
-        {activeTab === 'roster' &&
-          (activeTournament && activeTeam ? (
-            <TeamRosterForm tournament={activeTournament} team={activeTeam} />
-          ) : (
-            <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-4 text-xs text-gray-600">
-              No active tournament or team in Firestore yet. Create a tournament first.
-            </div>
-          ))}
+        {activeTab === 'roster' && (
+          <div className="max-w-md mx-auto space-y-4">
+            <TeamDirectoryRegister />
+            {activeTournament && activeTeam && (
+              <TeamRosterForm tournament={activeTournament} team={activeTeam} />
+            )}
+          </div>
+        )}
 
         {activeTab === 'teamsheet' &&
           (activeTournament && activeMatch && homeTeam && awayTeam ? (
@@ -300,7 +306,7 @@ export function App() {
             />
           ) : (
             <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200 p-4 text-xs text-gray-600">
-              No live match in Firestore yet. Create a tournament and teams first.
+              No live match in Firestore yet. Create a tournament, add teams, and schedule a fixture first.
             </div>
           ))}
 
