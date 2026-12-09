@@ -105,7 +105,7 @@ export const LandingView: React.FC<Props> = ({
   const isOrganizer = Boolean(uid && selectedTournament?.official_ids.includes(uid));
 
   return (
-    <div className="max-w-md mx-auto space-y-4">
+    <div style={{ backgroundImage: "linear-gradient(180deg, rgba(242, 241, 242, 0.54) 0%, rgba(255, 255, 255, 0.50) 50%, rgba(6, 78, 59, 0.52) 100%), url('/images/bg.jpg')", backgroundSize: "cover", backgroundPosition: "center" }} className="max-w-md mx-auto space-y-4">
       <div className="bg-black/60 backdrop-blur-md rounded-2xl p-4 space-y-3">
         <div className="relative">
           <Search className="w-4 h-4 text-black/60 absolute left-3.5 top-1/2 -translate-y-1/2" />
