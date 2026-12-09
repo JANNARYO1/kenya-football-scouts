@@ -128,3 +128,14 @@ export interface UserPassport {
   primary_color?: string;
   contact_official_name?: string;
 }
+
+export interface TournamentJoinRequest {
+  id?: string;
+  tournament_id: string;
+  team_passport_uid: string;
+  team_name: string;
+  requested_by_uid: string;
+  contact_official_name: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  created_at: string;
+}

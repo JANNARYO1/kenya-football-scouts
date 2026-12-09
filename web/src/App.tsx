@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { Trophy, Users, ClipboardList, CheckSquare, IdCard, LogIn, Shield } from 'lucide-react';
+import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
+import { Home, Users, ClipboardList, CheckSquare, IdCard, LogIn, Shield, Info } from 'lucide-react';
 import { auth, db } from './lib/firebase';
-import { TournamentSetup } from './components/TournamentSetup';
+import { LandingView } from './components/LandingView';
+import { AboutModal } from './components/AboutModal';
+import { CreateTournamentModal } from './components/CreateTournamentModal';
 import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
@@ -11,18 +13,48 @@ import { PassportsView } from './components/PassportsView';
 import { PassportOnboardingModal } from './components/PassportOnboardingModal';
 import type { Tournament, TournamentTeam, Match, UserPassport } from '../../shared/types';
 
-type Tab = 'setup' | 'roster' | 'teamsheet' | 'validate' | 'passports';
+type Tab = 'home' | 'roster' | 'teamsheet' | 'validate' | 'passports';
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [activeTab, setActiveTab] = useState<Tab>('passports');
+  const [activeTab, setActiveTab] = useState<Tab>('home');
   const [myPassport, setMyPassport] = useState<UserPassport | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
 
-  const [tournament, setTournament] = useState<Tournament | null>(null);
-  const [homeTeam, setHomeTeam] = useState<TournamentTeam | null>(null);
-  const [awayTeam, setAwayTeam] = useState<TournamentTeam | null>(null);
-  const [match, setMatch] = useState<Match | null>(null);
+  const [showCreatePassport, setShowCreatePassport] = useState(false);
+  const [showCreateTournament, setShowCreateTournament] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
+
+  const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null);
+  const [teams, setTeams] = useState<TournamentTeam[]>([]);
+  const [matches, setMatches] = useState<Match[]>([]);
+
+  const handleSelectTournament = (tournament: Tournament | null) => {
+    setSelectedTournament(tournament);
+    if (tournament) {
+      window.history.pushState({ kfsTournamentSelected: true }, '');
+    } else {
+      setActiveTab((prev) =>
+        prev === 'roster' || prev === 'teamsheet' || prev === 'validate' ? 'home' : prev
+      );
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setSelectedTournament((current) => {
+        if (current) {
+          setActiveTab((prev) =>
+            prev === 'roster' || prev === 'teamsheet' || prev === 'validate' ? 'home' : prev
+          );
+          return null;
+        }
+        return null;
+      });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     return onAuthStateChanged(auth, async (currentUser) => {
@@ -31,119 +63,188 @@ export function App() {
         const snap = await getDoc(doc(db, 'passports', currentUser.uid));
         if (snap.exists()) {
           setMyPassport(snap.data() as UserPassport);
-          setShowCreateModal(false);
+          setShowCreatePassport(false);
         } else {
           setMyPassport(null);
-          setShowCreateModal(true);
+          setShowCreatePassport(true);
         }
       } else {
         setMyPassport(null);
-        setShowCreateModal(false);
+        setShowCreatePassport(false);
       }
     });
   }, []);
 
+  useEffect(() => {
+    const loadTournamentData = async () => {
+      if (!selectedTournament) {
+        setTeams([]);
+        setMatches([]);
+        return;
+      }
+      const teamsSnap = await getDocs(collection(db, 'tournaments', selectedTournament.id, 'teams'));
+      setTeams(teamsSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TournamentTeam, 'id'>) })));
+
+      const matchesSnap = await getDocs(collection(db, 'tournaments', selectedTournament.id, 'matches'));
+      setMatches(matchesSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Match, 'id'>) })));
+    };
+    loadTournamentData();
+  }, [selectedTournament]);
+
+  const myManagedTeam =
+    teams.find((t) => user && t.authorized_official_ids.includes(user.uid)) || teams[0] || null;
+  const activeMatch = matches[0] || null;
+  const matchHomeTeam = activeMatch ? teams.find((t) => t.id === activeMatch.home_team_id) || null : null;
+  const matchAwayTeam = activeMatch ? teams.find((t) => t.id === activeMatch.away_team_id) || null : null;
+
+  const navItems: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'home', label: 'Home', icon: Home },
+    ...(selectedTournament
+      ? [
+          { id: 'roster' as const, label: 'Squads', icon: Users },
+          { id: 'teamsheet' as const, label: 'Matchday', icon: ClipboardList },
+          { id: 'validate' as const, label: 'Verify', icon: CheckSquare },
+        ]
+      : []),
+    { id: 'passports', label: 'Passports', icon: IdCard },
+  ];
+
   return (
     <div className="min-h-screen bg-[#070B09] text-slate-100 pb-24">
-      <header className="sticky top-0 z-20 bg-[#070B09]/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center">
+      <header className="sticky top-0 z-20 bg-[#070B09]/95 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('home')}
+          className="flex items-center gap-2 text-left min-w-0"
+        >
+          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0">
             <Shield className="w-5 h-5 text-slate-950" />
           </div>
-          <div>
-            <h1 className="text-lg font-extrabold uppercase tracking-wider text-white leading-none">
+          <div className="truncate">
+            <h1 className="text-base font-extrabold uppercase tracking-wider text-white leading-none">
               KFS <span className="text-emerald-400">SCOUTS</span>
             </h1>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-0.5">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-0.5 truncate">
               Scouting Platform
             </p>
           </div>
-        </div>
+        </button>
 
-        {user ? (
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => !myPassport && setShowCreateModal(true)}
-            className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/40"
+            onClick={() => setShowAbout(true)}
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-300 hover:text-white bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-700"
           >
-            ID:{user.uid.slice(0, 6)}
+            <Info className="w-3.5 h-3.5 text-emerald-400" />
+            About
           </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => signInAnonymously(auth)}
-            className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider px-3.5 py-2 rounded-xl"
-          >
-            <LogIn className="w-3.5 h-3.5" /> Sign In
-          </button>
-        )}
+
+          {user ? (
+            <button
+              type="button"
+              onClick={() => !myPassport && setShowCreatePassport(true)}
+              className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1.5 rounded-lg border border-emerald-500/40"
+            >
+              ID:{user.uid.slice(0, 6)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => signInAnonymously(auth)}
+              className="flex items-center gap-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider px-3 py-1.5 rounded-xl"
+            >
+              <LogIn className="w-3.5 h-3.5" /> Sign In
+            </button>
+          )}
+        </div>
       </header>
 
       <main className="p-4">
-        {activeTab === 'setup' && <TournamentSetup />}
-        {activeTab === 'roster' && tournament && homeTeam && (
-          <TeamRosterForm tournament={tournament} team={homeTeam} />
-        )}
-        {activeTab === 'roster' && (!tournament || !homeTeam) && (
-          <p className="text-center text-xs text-slate-400 py-10">No active tournament or team loaded.</p>
-        )}
-
-        {activeTab === 'teamsheet' && tournament && match && homeTeam && awayTeam && (
-          <MatchTeamsheet
-            tournament={tournament}
-            match={match}
-            homeTeam={homeTeam}
-            awayTeam={awayTeam}
+        {activeTab === 'home' && (
+          <LandingView
+            uid={user?.uid || null}
+            myPassport={myPassport}
+            selectedTournament={selectedTournament}
+            onSelectTournament={handleSelectTournament}
+            onOpenCreateTournament={() => setShowCreateTournament(true)}
+            onSignIn={() => signInAnonymously(auth)}
           />
         )}
-        {activeTab === 'teamsheet' && (!tournament || !match || !homeTeam || !awayTeam) && (
-          <p className="text-center text-xs text-slate-400 py-10">No active match loaded.</p>
+
+        {activeTab === 'roster' && selectedTournament && (
+          myManagedTeam ? (
+            <TeamRosterForm tournament={selectedTournament} team={myManagedTeam} />
+          ) : (
+            <p className="text-center text-xs text-slate-400 py-10">
+              No team assigned to your account in {selectedTournament.name}.
+            </p>
+          )
         )}
 
-        {activeTab === 'validate' && tournament && match && homeTeam && awayTeam && (
-          <FanValidationCard
-            tournament={tournament}
-            match={match}
-            homeTeamName={homeTeam.team_name}
-            awayTeamName={awayTeam.team_name}
-          />
+        {activeTab === 'teamsheet' && selectedTournament && (
+          activeMatch && matchHomeTeam && matchAwayTeam ? (
+            <MatchTeamsheet
+              tournament={selectedTournament}
+              match={activeMatch}
+              homeTeam={matchHomeTeam}
+              awayTeam={matchAwayTeam}
+            />
+          ) : (
+            <p className="text-center text-xs text-slate-400 py-10">
+              No scheduled match found for {selectedTournament.name}.
+            </p>
+          )
         )}
-        {activeTab === 'validate' && (!tournament || !match || !homeTeam || !awayTeam) && (
-          <p className="text-center text-xs text-slate-400 py-10">No match available for verification.</p>
+
+        {activeTab === 'validate' && selectedTournament && (
+          activeMatch && matchHomeTeam && matchAwayTeam ? (
+            <FanValidationCard
+              tournament={selectedTournament}
+              match={activeMatch}
+              homeTeamName={matchHomeTeam.team_name}
+              awayTeamName={matchAwayTeam.team_name}
+            />
+          ) : (
+            <p className="text-center text-xs text-slate-400 py-10">
+              No match report pending verification in {selectedTournament.name}.
+            </p>
+          )
         )}
 
         {activeTab === 'passports' && (
           <PassportsView
             uid={user?.uid || null}
             myPassport={myPassport}
-            onOpenCreateModal={() => setShowCreateModal(true)}
+            onOpenCreateModal={() => setShowCreatePassport(true)}
           />
         )}
       </main>
 
+      <AboutModal isOpen={showAbout} onClose={() => setShowAbout(false)} />
+
       {user && (
-        <PassportOnboardingModal
-          uid={user.uid}
-          isOpen={showCreateModal}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={(created) => {
-            setMyPassport(created);
-            setTournament(null);
-            setHomeTeam(null);
-            setAwayTeam(null);
-            setMatch(null);
-          }}
-        />
+        <>
+          <PassportOnboardingModal
+            uid={user.uid}
+            isOpen={showCreatePassport}
+            onClose={() => setShowCreatePassport(false)}
+            onCreated={(created) => setMyPassport(created)}
+          />
+          <CreateTournamentModal
+            uid={user.uid}
+            isOpen={showCreateTournament}
+            onClose={() => setShowCreateTournament(false)}
+            onCreated={(created) => handleSelectTournament(created)}
+          />
+        </>
       )}
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-[#0A100D]/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 text-[10px] font-bold">
-        {[
-          { id: 'setup' as const, label: 'Cup Ops', icon: Trophy },
-          { id: 'roster' as const, label: 'Squads', icon: Users },
-          { id: 'teamsheet' as const, label: 'Matchday', icon: ClipboardList },
-          { id: 'validate' as const, label: 'Verify', icon: CheckSquare },
-          { id: 'passports' as const, label: 'Passports', icon: IdCard },
-        ].map(({ id, label, icon: Icon }) => {
+      <nav
+        style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+        className="fixed bottom-0 inset-x-0 z-20 bg-[#0A100D]/95 backdrop-blur-md border-t border-slate-800 grid text-[10px] font-bold"
+      >
+        {navItems.map(({ id, label, icon: Icon }) => {
           const active = activeTab === id;
           return (
             <button
