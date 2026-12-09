@@ -1,7 +1,6 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
     function isSignedIn() {
       return request.auth != null;
     }
@@ -14,9 +13,38 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid in getTournament(tId).official_ids;
     }
 
-    function isBeforeKickoff(tId) {
-      let t = getTournament(tId);
-      return t.status == 'Registration_Open' && request.time < timestamp.value(t.start_datetime);
+    match /tournaments/{tId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+                    && request.resource.data.official_ids.size() >= 1
+                    && request.resource.data.official_ids.size() <= 3
+                    && request.auth.uid in request.resource.data.official_ids;
+      allow update: if isTournamentOfficial(tId)
+                    && request.resource.data.official_ids.size() >= 1
+                    && request.resource.data.official_ids.size() <= 3;
+    }
+
+    match /tournament_teams/{teamId} {
+      allow read: if true;
+      allow create: if isTournamentOfficial(request.resource.data.tournament_id);
+      allow update: if isTournamentOfficial(resource.data.tournament_id)
+                    || (isSignedIn() && request.auth.uid in resource.data.authorized_official_ids);
+    }
+
+    match /matches/{matchId} {
+      allow read: if true;
+      allow create: if isTournamentOfficial(request.resource.data.tournament_id);
+      allow update: if isTournamentOfficial(resource.data.tournament_id)
+                    || (
+                      isSignedIn()
+                      && resource.data.status != 'Official'
+                      && request.resource.data.status == 'Pending'
+                    );
+
+      match /votes/{userId} {
+        allow read: if true;
+        allow create, update: if isSignedIn() && request.auth.uid == userId;
+      }
     }
 
     match /player_passports/{passportId} {
@@ -24,24 +52,11 @@ service cloud.firestore {
       allow create, update: if isSignedIn();
     }
 
-    match /tournament_teams/{teamDocId} {
+    match /referees/{uid} {
       allow read: if true;
-
-      allow create: if isTournamentOfficial(request.resource.data.tournament_id)
-                    && isBeforeKickoff(request.resource.data.tournament_id);
-
-      allow update: if isSignedIn() && (
-        (
-          request.auth.uid in resource.data.authorized_official_ids
-          && isBeforeKickoff(resource.data.tournament_id)
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['authorized_official_ids'])
-        )
-        ||
-        (
-          isTournamentOfficial(resource.data.tournament_id)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['authorized_official_ids'])
-        )
-      );
+      allow create, update: if isSignedIn()
+                            && request.auth.uid == uid
+                            && request.resource.data.uid == uid;
     }
   }
 }

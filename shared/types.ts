@@ -49,6 +49,16 @@ export interface PlayerPassport {
   updated_at: string;
 }
 
+export interface RefereeProfile {
+  uid: string;
+  full_name: string;
+  phone_number: string;
+  county_or_ward: string;
+  certification_level: 'FKF National' | 'County' | 'Sub-County' | 'Grassroots';
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TournamentTeam {
   id: string;
   tournament_id: string;

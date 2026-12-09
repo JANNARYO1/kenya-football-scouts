@@ -1,8 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Minus, Plus, UserPlus, Trash2, Users, ShieldCheck, CalendarPlus } from 'lucide-react';
-import { collection, addDoc, onSnapshot } from 'firebase/firestore';
+import {
+  Check,
+  Minus,
+  Plus,
+  UserPlus,
+  Trash2,
+  Users,
+  ShieldCheck,
+  CalendarPlus,
+  Flag,
+} from 'lucide-react';
+import { collection, addDoc, doc, setDoc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
-import type { Tournament, TournamentTeam, Match } from '../../../shared/types';
+import type {
+  Tournament,
+  TournamentTeam,
+  Match,
+  RefereeProfile,
+} from '../../../shared/types';
 
 export const TournamentSetup: React.FC = () => {
   const currentUid = auth.currentUser?.uid || '';
@@ -18,10 +33,11 @@ export const TournamentSetup: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
-  // Live tournaments, teams & matches
+  // Live tournaments, teams, matches & referees
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+  const [referees, setReferees] = useState<RefereeProfile[]>([]);
   const [targetTournamentId, setTargetTournamentId] = useState('');
 
   // Register team slot state
@@ -37,6 +53,14 @@ export const TournamentSetup: React.FC = () => {
   const [refereeUid, setRefereeUid] = useState('');
   const [savingMatch, setSavingMatch] = useState(false);
   const [matchMsg, setMatchMsg] = useState('');
+
+  // Referee registration state
+  const [refFullName, setRefFullName] = useState('');
+  const [refPhone, setRefPhone] = useState('');
+  const [refWard, setRefWard] = useState('');
+  const [refLevel, setRefLevel] = useState<RefereeProfile['certification_level']>('Grassroots');
+  const [savingRef, setSavingRef] = useState(false);
+  const [refMsg, setRefMsg] = useState('');
 
   useEffect(() => {
     const unsubT = onSnapshot(
@@ -67,12 +91,33 @@ export const TournamentSetup: React.FC = () => {
       () => {}
     );
 
+    const unsubRefs = onSnapshot(
+      collection(db, 'referees'),
+      (snap) => {
+        const list = snap.docs.map((d) => ({ uid: d.id, ...d.data() } as RefereeProfile));
+        setReferees(list);
+      },
+      () => {}
+    );
+
     return () => {
       unsubT();
       unsubTeams();
       unsubMatches();
+      unsubRefs();
     };
   }, [targetTournamentId]);
+
+  useEffect(() => {
+    if (!currentUid) return;
+    const existing = referees.find((r) => r.uid === currentUid);
+    if (existing) {
+      setRefFullName(existing.full_name);
+      setRefPhone(existing.phone_number);
+      setRefWard(existing.county_or_ward);
+      setRefLevel(existing.certification_level);
+    }
+  }, [currentUid, referees]);
 
   const selectedTournament =
     tournaments.find((t) => t.id === targetTournamentId) || tournaments[0] || null;
@@ -230,10 +275,46 @@ export const TournamentSetup: React.FC = () => {
     }
   };
 
+  const handleRegisterReferee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentUid) {
+      setRefMsg('Tap "Sign In" at the top right before registering as a referee.');
+      return;
+    }
+
+    setSavingRef(true);
+    const now = new Date().toISOString();
+    const existing = referees.find((r) => r.uid === currentUid);
+    try {
+      await setDoc(doc(db, 'referees', currentUid), {
+        uid: currentUid,
+        full_name: refFullName.trim(),
+        phone_number: refPhone.trim(),
+        county_or_ward: refWard.trim(),
+        certification_level: refLevel,
+        created_at: existing?.created_at || now,
+        updated_at: now,
+      });
+      setRefMsg(
+        `Registered ${refFullName.trim()} (${refLevel}). Organizers can now assign you to matches.`
+      );
+    } catch (err: any) {
+      setRefMsg(`Could not save referee profile: ${err.message}`);
+    } finally {
+      setSavingRef(false);
+    }
+  };
+
   const getTeamName = (id: string) =>
     teamsInSelected.find((t) => t.id === id)?.team_name ||
     teams.find((t) => t.id === id)?.team_name ||
     id;
+
+  const getRefereeLabel = (uid?: string) => {
+    if (!uid) return 'Unassigned';
+    const ref = referees.find((r) => r.uid === uid);
+    return ref ? `${ref.full_name} (${ref.certification_level})` : `UID: ${uid.slice(0, 8)}...`;
+  };
 
   return (
     <div className="max-w-md mx-auto space-y-6">
@@ -466,7 +547,11 @@ export const TournamentSetup: React.FC = () => {
             <input
               type="text"
               disabled={!selectedTournament || isFull}
-              placeholder={currentUid ? `Leave blank to assign yourself (${currentUid.slice(0, 8)}...)` : 'Paste team manager UID'}
+              placeholder={
+                currentUid
+                  ? `Leave blank to assign yourself (${currentUid.slice(0, 8)}...)`
+                  : 'Paste team manager UID'
+              }
               value={teamOfficialUid}
               onChange={(e) => setTeamOfficialUid(e.target.value)}
               className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900 disabled:bg-gray-100"
@@ -495,7 +580,11 @@ export const TournamentSetup: React.FC = () => {
             className="w-full inline-flex items-center justify-center gap-1.5 bg-gray-900 hover:bg-gray-800 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
           >
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            {savingTeam ? 'Adding team...' : isFull ? 'Tournament slots full' : 'Add team to tournament'}
+            {savingTeam
+              ? 'Adding team...'
+              : isFull
+              ? 'Tournament slots full'
+              : 'Add team to tournament'}
           </button>
 
           {teamsInSelected.length > 0 && (
@@ -532,7 +621,7 @@ export const TournamentSetup: React.FC = () => {
           <div>
             <h2 className="text-lg font-bold text-gray-900">Schedule match fixture</h2>
             <p className="text-xs text-gray-500">
-              Create a fixture in the matches collection for registered teams
+              Create a fixture and assign a registered referee
             </p>
           </div>
           <span className="inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-1 rounded-full">
@@ -588,11 +677,25 @@ export const TournamentSetup: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Assigned referee UID (optional)
+                  Assigned referee
                 </label>
+                {referees.length > 0 && (
+                  <select
+                    value={referees.some((r) => r.uid === refereeUid) ? refereeUid : ''}
+                    onChange={(e) => setRefereeUid(e.target.value)}
+                    className="w-full mb-2 bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                  >
+                    <option value="">-- Select registered referee (or paste UID below) --</option>
+                    {referees.map((r) => (
+                      <option key={r.uid} value={r.uid}>
+                        {r.full_name} • {r.certification_level} ({r.county_or_ward})
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <input
                   type="text"
-                  placeholder="Paste referee user ID if assigned"
+                  placeholder="Referee UID (auto-filled when chosen above)"
                   value={refereeUid}
                   onChange={(e) => setRefereeUid(e.target.value)}
                   className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
@@ -627,11 +730,141 @@ export const TournamentSetup: React.FC = () => {
                     key={m.id}
                     className="flex items-center justify-between px-3 py-2 text-xs bg-gray-50"
                   >
-                    <span className="font-semibold text-gray-900">
-                      {getTeamName(m.home_team_id)} vs {getTeamName(m.away_team_id)}
-                    </span>
+                    <div>
+                      <span className="font-semibold text-gray-900 block">
+                        {getTeamName(m.home_team_id)} vs {getTeamName(m.away_team_id)}
+                      </span>
+                      <span className="text-[11px] text-gray-500">
+                        Ref: {getRefereeLabel(m.referee_id)}
+                      </span>
+                    </div>
                     <span className="text-[11px] font-medium text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">
                       {m.status}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </form>
+      </div>
+
+      {/* 4. Referee Registration Card */}
+      <div className="space-y-3 pt-2 border-t border-gray-200">
+        <div className="flex items-center justify-between px-1">
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">Referee registration</h2>
+            <p className="text-xs text-gray-500">
+              Register your match official profile so tournament organizers can assign you
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
+            <Flag className="w-3.5 h-3.5" /> {referees.length}
+          </span>
+        </div>
+
+        <form
+          onSubmit={handleRegisterReferee}
+          className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5"
+        >
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Referee full name
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Salim Bakari"
+              value={refFullName}
+              onChange={(e) => setRefFullName(e.target.value)}
+              className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">
+                Phone number
+              </label>
+              <input
+                type="tel"
+                required
+                placeholder="07XX XXX XXX"
+                value={refPhone}
+                onChange={(e) => setRefPhone(e.target.value)}
+                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1">
+                County / Ward
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="e.g. Likoni, Mombasa"
+                value={refWard}
+                onChange={(e) => setRefWard(e.target.value)}
+                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">
+              Officiating badge / level
+            </label>
+            <select
+              value={refLevel}
+              onChange={(e) =>
+                setRefLevel(e.target.value as RefereeProfile['certification_level'])
+              }
+              className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900 bg-white"
+            >
+              <option value="Grassroots">Grassroots / Community Referee</option>
+              <option value="Sub-County">Sub-County Referee</option>
+              <option value="County">County Referee</option>
+              <option value="FKF National">FKF National Referee</option>
+            </select>
+          </div>
+
+          {refMsg && (
+            <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+              {refMsg}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={savingRef}
+            className="w-full inline-flex items-center justify-center gap-1.5 bg-gray-900 hover:bg-gray-800 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
+          >
+            <Flag className="w-4 h-4 text-amber-400" />
+            {savingRef ? 'Saving referee profile...' : 'Save referee registration'}
+          </button>
+
+          {referees.length > 0 && (
+            <div className="pt-3 border-t border-gray-100 space-y-1.5">
+              <p className="text-xs font-semibold text-gray-700">
+                Registered referees ({referees.length})
+              </p>
+              <ul className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                {referees.map((r) => (
+                  <li
+                    key={r.uid}
+                    className="flex items-center justify-between px-3 py-2 text-xs bg-gray-50"
+                  >
+                    <div>
+                      <span className="font-semibold text-gray-900 block">
+                        {r.full_name} {r.uid === currentUid && '(You)'}
+                      </span>
+                      <span className="text-[11px] text-gray-500">
+                        {r.county_or_ward} • {r.phone_number}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                      {r.certification_level}
                     </span>
                   </li>
                 ))}
