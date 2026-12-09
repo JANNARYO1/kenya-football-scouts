@@ -366,7 +366,7 @@ export const TournamentSetup: React.FC = () => {
               <input
                 type="text"
                 required
-                placeholder="Likoni December Super Cup"
+                placeholder=""
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-black placeholder:text-black/40"
@@ -380,7 +380,7 @@ export const TournamentSetup: React.FC = () => {
               <input
                 type="text"
                 required
-                placeholder="Likoni Grounds, Mombasa"
+                placeholder=""
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-black placeholder:text-black/40"

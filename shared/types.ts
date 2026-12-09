@@ -99,3 +99,32 @@ export interface Match {
   confirm_count: number;
   dispute_count: number;
 }
+
+export type PassportRole = 'player' | 'referee' | 'team';
+
+export interface UserPassport {
+  uid: string;
+  role: PassportRole;
+  passport_code: string; // e.g. KFS-P-8492
+  display_name: string;  // Player full name, Referee full name, or Team/Club name
+  county_ward: string;   // e.g. Likoni, Mombasa
+  phone_number?: string;
+  consent_granted: boolean;
+  created_at: string;
+
+  // Player-specific fields
+  dob?: string;
+  position?: 'GK' | 'DEF' | 'MID' | 'FWD';
+  preferred_foot?: 'Left' | 'Right' | 'Both';
+  current_team?: string;
+
+  // Referee-specific fields
+  fkf_badge_level?: 'Grassroots / Uncertified' | 'County' | 'National' | 'FIFA';
+  years_experience?: number;
+
+  // Team-specific fields
+  is_registered_club?: boolean;
+  home_ground?: string;
+  primary_color?: string;
+  contact_official_name?: string;
+}
