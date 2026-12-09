@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { Trophy, Users, ClipboardList, CheckSquare, IdCard, LogIn, Shield } from 'lucide-react';
-import { auth } from './lib/firebase';
+import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
 import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
@@ -18,88 +19,171 @@ export function App() {
     return new URLSearchParams(window.location.search).get('passport') ? 'passports' : 'setup';
   });
 
+  const [liveTournaments, setLiveTournaments] = useState<Tournament[]>([]);
+  const [liveTeams, setLiveTeams] = useState<TournamentTeam[]>([]);
+  const [liveMatches, setLiveMatches] = useState<Match[]>([]);
+
+  const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+  const [selectedTeamId, setSelectedTeamId] = useState<string>('');
+  const [selectedMatchId, setSelectedMatchId] = useState<string>('');
+
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
+  }, []);
+
+  useEffect(() => {
+    const unsubTournaments = onSnapshot(
+      collection(db, 'tournaments'),
+      (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Tournament));
+        setLiveTournaments(rows);
+      },
+      () => {}
+    );
+
+    const unsubTeams = onSnapshot(
+      collection(db, 'tournament_teams'),
+      (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() } as TournamentTeam));
+        setLiveTeams(rows);
+      },
+      () => {}
+    );
+
+    const unsubMatches = onSnapshot(
+      collection(db, 'matches'),
+      (snap) => {
+        const rows = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match));
+        setLiveMatches(rows);
+      },
+      () => {}
+    );
+
+    return () => {
+      unsubTournaments();
+      unsubTeams();
+      unsubMatches();
+    };
   }, []);
 
   const handleQuickSignIn = async () => {
     await signInAnonymously(auth);
   };
 
-  const demoTournament: Tournament = {
-    id: 'tour_likoni_2026',
-    name: 'Likoni December Super Cup',
-    location: 'Likoni Grounds, Mombasa',
-    start_datetime: new Date(Date.now() + 86400000).toISOString(),
-    max_teams: 8,
-    official_ids: user ? [user.uid] : [],
-    status: 'Registration_Open',
-    created_at: new Date().toISOString(),
-  };
+  const fallbackTournament: Tournament = useMemo(
+    () => ({
+      id: 'tour_likoni_2026',
+      name: 'Likoni December Super Cup',
+      location: 'Likoni Grounds, Mombasa',
+      start_datetime: new Date(Date.now() + 86400000).toISOString(),
+      max_teams: 8,
+      official_ids: user ? [user.uid] : [],
+      status: 'Registration_Open',
+      created_at: new Date().toISOString(),
+    }),
+    [user]
+  );
 
-  const demoHomeTeam: TournamentTeam = {
-    id: 'team_likoni_united',
-    tournament_id: demoTournament.id,
-    team_name: 'Likoni United FC',
-    is_registered_club: false,
-    authorized_official_ids: user ? [user.uid] : [],
-    staff: [],
-    roster: [
-      {
-        player_id: 'plr_1',
-        passport_id: 'psp_juma_omar_2004',
-        full_name: 'Juma Omar',
-        dob: '2004-05-12',
-        position: 'FWD',
-        jersey_number: 9,
-        is_captain: true,
-        consent_granted: true,
-      },
-    ],
-  };
+  const tournaments = liveTournaments.length > 0 ? liveTournaments : [fallbackTournament];
 
-  const demoAwayTeam: TournamentTeam = {
-    id: 'team_shelly_beach',
-    tournament_id: demoTournament.id,
-    team_name: 'Shelly Beach Stars',
-    is_registered_club: false,
-    authorized_official_ids: [],
-    staff: [],
-    roster: [
-      {
-        player_id: 'plr_2',
-        passport_id: 'psp_hassan_mwinyi_2003',
-        full_name: 'Hassan Mwinyi',
-        dob: '2003-11-02',
-        position: 'MID',
-        jersey_number: 8,
-        is_captain: true,
-        consent_granted: true,
-      },
-    ],
-  };
+  const activeTournament =
+    tournaments.find((t) => t.id === selectedTournamentId) || tournaments[0];
 
-  const demoMatch: Match = {
-    id: 'match_01',
-    tournament_id: demoTournament.id,
-    home_team_id: demoHomeTeam.id,
-    away_team_id: demoAwayTeam.id,
-    home_score: 2,
-    away_score: 1,
-    home_lineup_ids: ['plr_1'],
-    away_lineup_ids: ['plr_2'],
-    events: [
-      { minute: 23, type: 'GOAL', player_id: 'plr_1', team_id: demoHomeTeam.id },
-      { minute: 61, type: 'ASSIST', player_id: 'plr_2', team_id: demoAwayTeam.id },
-    ],
-    status: 'Pending',
-    confirm_count: 4,
-    dispute_count: 0,
-  };
+  const fallbackHomeTeam: TournamentTeam = useMemo(
+    () => ({
+      id: 'team_likoni_united',
+      tournament_id: activeTournament.id,
+      team_name: 'Likoni United FC',
+      is_registered_club: false,
+      authorized_official_ids: user ? [user.uid] : [],
+      staff: [],
+      roster: [
+        {
+          player_id: 'plr_1',
+          passport_id: 'psp_juma_omar_2004',
+          full_name: 'Juma Omar',
+          dob: '2004-05-12',
+          position: 'FWD',
+          jersey_number: 9,
+          is_captain: true,
+          consent_granted: true,
+        },
+      ],
+    }),
+    [activeTournament.id, user]
+  );
 
-  const allTournaments = [demoTournament];
-  const allTeams = [demoHomeTeam, demoAwayTeam];
-  const allMatches = [demoMatch];
+  const fallbackAwayTeam: TournamentTeam = useMemo(
+    () => ({
+      id: 'team_shelly_beach',
+      tournament_id: activeTournament.id,
+      team_name: 'Shelly Beach Stars',
+      is_registered_club: false,
+      authorized_official_ids: [],
+      staff: [],
+      roster: [
+        {
+          player_id: 'plr_2',
+          passport_id: 'psp_hassan_mwinyi_2003',
+          full_name: 'Hassan Mwinyi',
+          dob: '2003-11-02',
+          position: 'MID',
+          jersey_number: 8,
+          is_captain: true,
+          consent_granted: true,
+        },
+      ],
+    }),
+    [activeTournament.id]
+  );
+
+  const teamsForTournament = useMemo(() => {
+    const matching = liveTeams.filter((tm) => tm.tournament_id === activeTournament.id);
+    if (matching.length >= 2) return matching;
+    if (matching.length === 1) return [matching[0], fallbackAwayTeam];
+    return [fallbackHomeTeam, fallbackAwayTeam];
+  }, [liveTeams, activeTournament.id, fallbackHomeTeam, fallbackAwayTeam]);
+
+  const activeTeam =
+    teamsForTournament.find((tm) => tm.id === selectedTeamId) || teamsForTournament[0];
+
+  const homeTeam = teamsForTournament[0] || fallbackHomeTeam;
+  const awayTeam =
+    teamsForTournament.find((tm) => tm.id !== homeTeam.id) || fallbackAwayTeam;
+
+  const fallbackMatch: Match = useMemo(
+    () => ({
+      id: 'match_01',
+      tournament_id: activeTournament.id,
+      home_team_id: homeTeam.id,
+      away_team_id: awayTeam.id,
+      home_score: 2,
+      away_score: 1,
+      home_lineup_ids: homeTeam.roster[0] ? [homeTeam.roster[0].player_id] : [],
+      away_lineup_ids: awayTeam.roster[0] ? [awayTeam.roster[0].player_id] : [],
+      events: [
+        { minute: 23, type: 'GOAL', player_id: 'plr_1', team_id: homeTeam.id },
+        { minute: 61, type: 'ASSIST', player_id: 'plr_2', team_id: awayTeam.id },
+      ],
+      status: 'Pending',
+      confirm_count: 4,
+      dispute_count: 0,
+    }),
+    [activeTournament.id, homeTeam, awayTeam]
+  );
+
+  const matchesForTournament = useMemo(() => {
+    const matching = liveMatches.filter((m) => m.tournament_id === activeTournament.id);
+    return matching.length > 0 ? matching : [fallbackMatch];
+  }, [liveMatches, activeTournament.id, fallbackMatch]);
+
+  const activeMatch =
+    matchesForTournament.find((m) => m.id === selectedMatchId) || matchesForTournament[0];
+
+  const matchHomeTeam =
+    liveTeams.find((tm) => tm.id === activeMatch.home_team_id) || homeTeam;
+  const matchAwayTeam =
+    liveTeams.find((tm) => tm.id === activeMatch.away_team_id) || awayTeam;
 
   return (
     <div className="min-h-screen bg-[#090D16] pitch-grid text-slate-100 pb-24">
@@ -132,17 +216,91 @@ export function App() {
         )}
       </header>
 
-      <main className="p-4">
+      <main className="p-4 space-y-3">
+        {tournaments.length > 1 && (
+          <div className="max-w-lg mx-auto">
+            <select
+              value={activeTournament.id}
+              onChange={(e) => {
+                setSelectedTournamentId(e.target.value);
+                setSelectedTeamId('');
+                setSelectedMatchId('');
+              }}
+              className="w-full bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+            >
+              {tournaments.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({t.location})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {activeTab === 'setup' && <TournamentSetup />}
-        {activeTab === 'roster' && <TeamRosterForm tournament={demoTournament} team={demoHomeTeam} />}
+
+        {activeTab === 'roster' && (
+          <div className="space-y-3">
+            {teamsForTournament.length > 1 && (
+              <div className="max-w-md mx-auto">
+                <select
+                  value={activeTeam.id}
+                  onChange={(e) => setSelectedTeamId(e.target.value)}
+                  className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900"
+                >
+                  {teamsForTournament.map((tm) => (
+                    <option key={tm.id} value={tm.id}>
+                      {tm.team_name} ({tm.roster.length} players)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <TeamRosterForm tournament={activeTournament} team={activeTeam} />
+          </div>
+        )}
+
         {activeTab === 'teamsheet' && (
-          <MatchTeamsheet tournament={demoTournament} match={demoMatch} homeTeam={demoHomeTeam} awayTeam={demoAwayTeam} />
+          <div className="space-y-3">
+            {matchesForTournament.length > 1 && (
+              <div className="max-w-lg mx-auto">
+                <select
+                  value={activeMatch.id}
+                  onChange={(e) => setSelectedMatchId(e.target.value)}
+                  className="w-full bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+                >
+                  {matchesForTournament.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.home_team_id} {m.home_score}–{m.away_score} {m.away_team_id} ({m.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <MatchTeamsheet
+              tournament={activeTournament}
+              match={activeMatch}
+              homeTeam={matchHomeTeam}
+              awayTeam={matchAwayTeam}
+            />
+          </div>
         )}
+
         {activeTab === 'validate' && (
-          <FanValidationCard tournament={demoTournament} match={demoMatch} homeTeamName={demoHomeTeam.team_name} awayTeamName={demoAwayTeam.team_name} />
+          <FanValidationCard
+            tournament={activeTournament}
+            match={activeMatch}
+            homeTeamName={matchHomeTeam.team_name}
+            awayTeamName={matchAwayTeam.team_name}
+          />
         )}
+
         {activeTab === 'passports' && (
-          <PlayerPassportViewer tournaments={allTournaments} teams={allTeams} matches={allMatches} />
+          <PlayerPassportViewer
+            tournaments={tournaments}
+            teams={teamsForTournament}
+            matches={matchesForTournament}
+          />
         )}
       </main>
 
