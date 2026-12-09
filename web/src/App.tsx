@@ -264,17 +264,18 @@ export function App() {
         {activeTab === 'setup' && (
           <div className="max-w-md mx-auto space-y-4">
             {activeTournament && (
-              <TournamentStandings
-                tournament={activeTournament}
-                teams={tournamentTeams}
-                matches={tournamentMatches}
-              />
-            )}
-            <FixtureScheduler
-                tournament={activeTournament}
-                teams={tournamentTeams}
-                onCreated={(matchId) => setSelectedMatchId(matchId)}
-              />
+              <>
+                <TournamentStandings
+                  tournament={activeTournament}
+                  teams={tournamentTeams}
+                  matches={tournamentMatches}
+                />
+                <FixtureScheduler
+                  tournament={activeTournament}
+                  teams={tournamentTeams}
+                  onCreated={(matchId) => setSelectedMatchId(matchId)}
+                />
+              </>
             )}
             <TournamentSetup />
           </div>
