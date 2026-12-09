@@ -27,6 +27,7 @@ export interface SquadPlayer {
   player_id: string;
   passport_id?: string;
   full_name: string;
+  nickname?: string;
   dob: string;
   position: 'GK' | 'DEF' | 'MID' | 'FWD';
   jersey_number: number;
@@ -37,6 +38,7 @@ export interface SquadPlayer {
 export interface PlayerPassport {
   id: string;
   full_name: string;
+  nicknames?: string[];
   normalized_key: string;
   dob: string;
   primary_position: SquadPlayer['position'];

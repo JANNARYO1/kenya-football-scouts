@@ -20,6 +20,7 @@ interface Props {
 interface PlayerSummary {
   passportId: string;
   fullName: string;
+  nicknames: string[];
   dob: string;
   position: SquadPlayer['position'];
   consentGranted: boolean;
@@ -58,9 +59,7 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
         const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() } as PlayerPassport));
         setPassports(docs);
       },
-      () => {
-        // Offline / unpopulated fallback handled via squad roster synthesis below
-      }
+      () => {}
     );
     return () => unsub();
   }, []);
@@ -71,15 +70,22 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
     const ensureEntry = (
       passportId: string,
       fullName: string,
+      nicknames: string[],
       dob: string,
       position: SquadPlayer['position'],
       consentGranted: boolean
     ): PlayerSummary => {
       const existing = map.get(passportId);
-      if (existing) return existing;
+      if (existing) {
+        for (const n of nicknames) {
+          if (n && !existing.nicknames.includes(n)) existing.nicknames.push(n);
+        }
+        return existing;
+      }
       const created: PlayerSummary = {
         passportId,
         fullName,
+        nicknames: [...nicknames],
         dob,
         position,
         consentGranted,
@@ -93,7 +99,14 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
     };
 
     for (const p of passports) {
-      ensureEntry(p.id, p.full_name, p.dob, p.primary_position, p.consent_granted);
+      ensureEntry(
+        p.id,
+        p.full_name,
+        p.nicknames || [],
+        p.dob,
+        p.primary_position,
+        p.consent_granted
+      );
     }
 
     const playerIdToPassportKey = new Map<string, string>();
@@ -106,6 +119,7 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
         const entry = ensureEntry(
           passportId,
           sp.full_name,
+          sp.nickname ? [sp.nickname] : [],
           sp.dob,
           sp.position,
           sp.consent_granted
@@ -177,6 +191,7 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
     return playerSummaries.filter(
       (p) =>
         p.fullName.toLowerCase().includes(q) ||
+        p.nicknames.some((n) => n.toLowerCase().includes(q)) ||
         p.passportId.toLowerCase().includes(q) ||
         p.position.toLowerCase().includes(q)
     );
@@ -240,7 +255,7 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
             type="text"
-            placeholder="Search player name, passport ID, or position..."
+            placeholder="Search name, nickname, passport ID, or position..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full bg-[#090D16] border border-slate-700 rounded-xl pl-9 pr-3 py-2 text-xs text-white placeholder:text-slate-500"
@@ -263,6 +278,7 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
                   }`}
                 >
                   {p.fullName}
+                  {p.nicknames[0] ? ` "${p.nicknames[0]}"` : ''}
                 </button>
               );
             })}
@@ -272,15 +288,14 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
 
       {!activePlayer ? (
         <div className="p-6 text-center text-xs text-slate-400">
-          No player passports found yet. Register a player on the Squads tab to generate one.
+          No player passports found matching "{searchQuery}".
         </div>
       ) : (
         <div className="p-4 space-y-4">
-          {/* Passport Header Card */}
           <div className="bg-[#090D16] border border-slate-800 rounded-xl p-3.5 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="text-lg font-extrabold uppercase text-white">
                     {activePlayer.fullName}
                   </h3>
@@ -288,6 +303,11 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
                     {activePlayer.position}
                   </span>
                 </div>
+                {activePlayer.nicknames.length > 0 && (
+                  <p className="text-xs font-semibold text-amber-300 mt-0.5">
+                    AKA: {activePlayer.nicknames.map((n) => `"${n}"`).join(', ')}
+                  </p>
+                )}
                 <p className="text-[11px] font-mono text-emerald-400 mt-0.5">
                   {activePlayer.passportId}
                 </p>
@@ -336,7 +356,6 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
             </div>
           </div>
 
-          {/* Career / Tournament Stat Strip */}
           <div className="grid grid-cols-5 gap-1.5 text-center">
             {[
               { label: 'APPS', value: activePlayer.stats.appearances },
@@ -359,7 +378,6 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
             ))}
           </div>
 
-          {/* Linked Squads */}
           <div className="space-y-2">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-emerald-400" /> Linked Squads ({activePlayer.linkedTeams.length})
@@ -379,7 +397,6 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
             </div>
           </div>
 
-          {/* Linked Tournaments */}
           <div className="space-y-2">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
               <Trophy className="w-3.5 h-3.5 text-amber-400" /> Linked Tournaments ({activePlayer.linkedTournaments.length})
@@ -402,7 +419,6 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
             </div>
           </div>
 
-          {/* Match Log */}
           <div className="space-y-2">
             <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
               <Activity className="w-3.5 h-3.5 text-sky-400" /> Match Log ({activePlayer.matchHistory.length})
