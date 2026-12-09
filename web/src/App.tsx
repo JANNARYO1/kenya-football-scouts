@@ -13,7 +13,10 @@ type Tab = 'setup' | 'roster' | 'teamsheet' | 'validate' | 'passports';
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
-  const [activeTab, setActiveTab] = useState<Tab>('setup');
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    if (typeof window === 'undefined') return 'setup';
+    return new URLSearchParams(window.location.search).get('passport') ? 'passports' : 'setup';
+  });
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => setUser(currentUser));

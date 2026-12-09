@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { IdCard, Search, ShieldCheck, Trophy, Users, Activity } from 'lucide-react';
+import { IdCard, Search, ShieldCheck, Trophy, Users, Activity, Copy, Link2, Check } from 'lucide-react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { buildPassportKey } from '../lib/playerPassport';
@@ -45,7 +45,11 @@ interface PlayerSummary {
 export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matches }) => {
   const [passports, setPassports] = useState<PlayerPassport[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string>('');
+  const [selectedId, setSelectedId] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('passport') || '';
+  });
+  const [copiedType, setCopiedType] = useState<'id' | 'link' | null>(null);
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -183,6 +187,38 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
     filteredPlayers[0] ||
     null;
 
+  const copyToClipboard = async (value: string, type: 'id' | 'link') => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = value;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    }
+  };
+
+  const handleCopyId = () => {
+    if (!activePlayer) return;
+    copyToClipboard(activePlayer.passportId, 'id');
+  };
+
+  const handleCopyLink = () => {
+    if (!activePlayer || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('passport', activePlayer.passportId);
+    window.history.replaceState({}, '', url.toString());
+    copyToClipboard(url.toString(), 'link');
+  };
+
   return (
     <div className="max-w-lg mx-auto bg-[#111827] border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
       <div className="bg-gradient-to-r from-slate-900 via-emerald-950/50 to-slate-900 p-4 border-b border-slate-800">
@@ -241,27 +277,63 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
       ) : (
         <div className="p-4 space-y-4">
           {/* Passport Header Card */}
-          <div className="bg-[#090D16] border border-slate-800 rounded-xl p-3.5 flex items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-extrabold uppercase text-white">
-                  {activePlayer.fullName}
-                </h3>
-                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                  {activePlayer.position}
-                </span>
+          <div className="bg-[#090D16] border border-slate-800 rounded-xl p-3.5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-extrabold uppercase text-white">
+                    {activePlayer.fullName}
+                  </h3>
+                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                    {activePlayer.position}
+                  </span>
+                </div>
+                <p className="text-[11px] font-mono text-emerald-400 mt-0.5">
+                  {activePlayer.passportId}
+                </p>
+                <p className="text-[11px] text-slate-400 mt-1">DOB: {activePlayer.dob}</p>
               </div>
-              <p className="text-[11px] font-mono text-emerald-400 mt-0.5">
-                {activePlayer.passportId}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-1">DOB: {activePlayer.dob}</p>
+
+              {activePlayer.consentGranted && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full shrink-0">
+                  <ShieldCheck className="w-3 h-3" /> ODPC Consent
+                </span>
+              )}
             </div>
 
-            {activePlayer.consentGranted && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 px-2.5 py-1 rounded-full">
-                <ShieldCheck className="w-3 h-3" /> ODPC Consent
-              </span>
-            )}
+            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/80">
+              <button
+                type="button"
+                onClick={handleCopyId}
+                className="flex items-center justify-center gap-1.5 bg-[#111827] hover:bg-slate-800 border border-slate-700 text-slate-200 py-2 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition"
+              >
+                {copiedType === 'id' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" /> ID Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5 text-emerald-400" /> Copy Passport ID
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="flex items-center justify-center gap-1.5 bg-[#111827] hover:bg-slate-800 border border-slate-700 text-slate-200 py-2 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition"
+              >
+                {copiedType === 'link' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" /> Link Copied
+                  </>
+                ) : (
+                  <>
+                    <Link2 className="w-3.5 h-3.5 text-sky-400" /> Copy Direct Link
+                  </>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Career / Tournament Stat Strip */}
