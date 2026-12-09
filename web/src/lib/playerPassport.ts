@@ -41,16 +41,18 @@ export function filterPassportsByQuery(
 export async function createOrLinkPlayerPassport(params: {
   fullName: string;
   nickname?: string;
+  photoUrl?: string;
   dob: string;
   position: SquadPlayer['position'];
   consentGranted: boolean;
   teamId: string;
   tournamentId: string;
   existingPassportId?: string;
-}): Promise<{ passportId: string; linkedExisting: boolean }> {
+}): Promise<{ passportId: string; linkedExisting: boolean; photoUrl?: string }> {
   const {
     fullName,
     nickname,
+    photoUrl,
     dob,
     position,
     consentGranted,
@@ -59,6 +61,7 @@ export async function createOrLinkPlayerPassport(params: {
     existingPassportId,
   } = params;
   const cleanNickname = nickname?.trim() || '';
+  const cleanPhoto = photoUrl?.trim() || '';
   const normalizedKey = buildPassportKey(fullName, dob);
   const now = new Date().toISOString();
 
@@ -66,14 +69,21 @@ export async function createOrLinkPlayerPassport(params: {
     const directRef = doc(db, 'player_passports', existingPassportId);
     const directSnap = await getDoc(directRef);
     if (directSnap.exists()) {
+      const existingData = directSnap.data();
+      const resolvedPhoto = cleanPhoto || existingData.photo_url || '';
       await updateDoc(directRef, {
         team_ids: arrayUnion(teamId),
         tournament_ids: arrayUnion(tournamentId),
         ...(cleanNickname ? { nicknames: arrayUnion(cleanNickname) } : {}),
-        consent_granted: directSnap.data().consent_granted || consentGranted,
+        ...(resolvedPhoto ? { photo_url: resolvedPhoto } : {}),
+        consent_granted: existingData.consent_granted || consentGranted,
         updated_at: now,
       });
-      return { passportId: directSnap.id, linkedExisting: true };
+      return {
+        passportId: directSnap.id,
+        linkedExisting: true,
+        photoUrl: resolvedPhoto || undefined,
+      };
     }
   }
 
@@ -84,14 +94,21 @@ export async function createOrLinkPlayerPassport(params: {
 
   if (!existingSnap.empty) {
     const existingDoc = existingSnap.docs[0];
+    const existingData = existingDoc.data();
+    const resolvedPhoto = cleanPhoto || existingData.photo_url || '';
     await updateDoc(doc(db, 'player_passports', existingDoc.id), {
       team_ids: arrayUnion(teamId),
       tournament_ids: arrayUnion(tournamentId),
       ...(cleanNickname ? { nicknames: arrayUnion(cleanNickname) } : {}),
-      consent_granted: existingDoc.data().consent_granted || consentGranted,
+      ...(resolvedPhoto ? { photo_url: resolvedPhoto } : {}),
+      consent_granted: existingData.consent_granted || consentGranted,
       updated_at: now,
     });
-    return { passportId: existingDoc.id, linkedExisting: true };
+    return {
+      passportId: existingDoc.id,
+      linkedExisting: true,
+      photoUrl: resolvedPhoto || undefined,
+    };
   }
 
   const passportId = `psp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -99,6 +116,7 @@ export async function createOrLinkPlayerPassport(params: {
     id: passportId,
     full_name: fullName.trim(),
     nicknames: cleanNickname ? [cleanNickname] : [],
+    ...(cleanPhoto ? { photo_url: cleanPhoto } : {}),
     normalized_key: normalizedKey,
     dob: dob.trim(),
     primary_position: position,
@@ -109,5 +127,9 @@ export async function createOrLinkPlayerPassport(params: {
     updated_at: now,
   });
 
-  return { passportId, linkedExisting: false };
+  return {
+    passportId,
+    linkedExisting: false,
+    photoUrl: cleanPhoto || undefined,
+  };
 }

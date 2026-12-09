@@ -21,11 +21,13 @@ export interface ClubOfficial {
   full_name: string;
   role: 'Head Coach' | 'Assistant Coach' | 'Team Manager' | 'Medic';
   phone_number: string;
+  photo_url?: string;
 }
 
 export interface SquadPlayer {
   player_id: string;
   passport_id?: string;
+  photo_url?: string;
   full_name: string;
   nickname?: string;
   dob: string;
@@ -39,6 +41,7 @@ export interface PlayerPassport {
   id: string;
   full_name: string;
   nicknames?: string[];
+  photo_url?: string;
   normalized_key: string;
   dob: string;
   primary_position: SquadPlayer['position'];
@@ -52,6 +55,7 @@ export interface PlayerPassport {
 export interface RefereeProfile {
   uid: string;
   full_name: string;
+  photo_url?: string;
   phone_number: string;
   county_or_ward: string;
   certification_level: 'FKF National' | 'County' | 'Sub-County' | 'Grassroots';
@@ -63,6 +67,7 @@ export interface TournamentTeam {
   id: string;
   tournament_id: string;
   team_name: string;
+  badge_url?: string;
   is_registered_club: boolean;
   authorized_official_ids: string[];
   staff: ClubOfficial[];

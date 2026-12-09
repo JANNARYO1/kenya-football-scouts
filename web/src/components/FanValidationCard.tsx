@@ -1,4 +1,3 @@
-import { syncOfficialMatchToPassports } from '../lib/syncPlayerStats';
 import React, { useState } from 'react';
 import { ThumbsUp, AlertTriangle, Check } from 'lucide-react';
 import { doc, updateDoc, increment, setDoc } from 'firebase/firestore';
@@ -47,7 +46,6 @@ export const FanValidationCard: React.FC<Props> = ({ tournament, match, homeTeam
         status: 'Official',
         verified_by_uid: currentUid,
       });
-      await syncOfficialMatchToPassports(tournament, match);
     } finally {
       setBusy(false);
     }
@@ -57,53 +55,53 @@ export const FanValidationCard: React.FC<Props> = ({ tournament, match, homeTeam
     <div className="max-w-md mx-auto space-y-4">
       <div className="flex items-center justify-between px-1">
         <div>
-          <h2 className="text-xl font-bold text-gray-900">Verify result</h2>
-          <p className="text-xs text-gray-500 mt-0.5">{tournament.name}</p>
+          <h2 className="text-xl font-bold text-white">Verify result</h2>
+          <p className="text-xs text-white/65 mt-0.5">{tournament.name}</p>
         </div>
 
         {match.status === 'Official' && (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0F9D58]">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400">
             <Check className="w-3.5 h-3.5" /> Official
           </span>
         )}
         {match.status === 'Disputed' && (
-          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-red-50 text-red-700 border border-red-200 px-2.5 py-1 rounded-full">
-            <AlertTriangle className="w-3.5 h-3.5" /> Disputed
+          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-black text-white border border-white/40 px-2.5 py-1 rounded-full">
+            <AlertTriangle className="w-3.5 h-3.5 text-emerald-400" /> Disputed
           </span>
         )}
         {match.status === 'Pending' && (
-          <span className="text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
+          <span className="text-xs font-semibold bg-black text-emerald-400 border border-emerald-500 px-2.5 py-1 rounded-full">
             Pending review
           </span>
         )}
       </div>
 
-      <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl border border-black p-4 space-y-4 text-black">
         <div className="flex items-center justify-between py-2">
-          <span className="font-semibold text-sm text-gray-900 truncate max-w-[35%]">{homeTeamName}</span>
-          <span className="text-2xl font-bold text-gray-900">
+          <span className="font-semibold text-sm text-black truncate max-w-[35%]">{homeTeamName}</span>
+          <span className="text-2xl font-bold text-black">
             {match.home_score} – {match.away_score}
           </span>
-          <span className="font-semibold text-sm text-gray-900 truncate max-w-[35%] text-right">{awayTeamName}</span>
+          <span className="font-semibold text-sm text-black truncate max-w-[35%] text-right">{awayTeamName}</span>
         </div>
 
         {match.status !== 'Official' && (
-          <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-gray-100">
+          <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-black/15">
             <button
               type="button"
               disabled={busy || voted || !currentUid}
               onClick={() => handleFanVote('confirm')}
-              className="flex items-center justify-center gap-1.5 border border-gray-300 hover:bg-gray-50 text-gray-800 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-40"
+              className="flex items-center justify-center gap-1.5 border border-black hover:bg-emerald-50 text-black py-2.5 rounded-xl text-xs font-semibold disabled:opacity-40"
             >
-              <ThumbsUp className="w-3.5 h-3.5 text-[#0F9D58]" /> Confirm ({match.confirm_count || 0})
+              <ThumbsUp className="w-3.5 h-3.5 text-emerald-600" /> Confirm ({match.confirm_count || 0})
             </button>
             <button
               type="button"
               disabled={busy || voted || !currentUid}
               onClick={() => handleFanVote('dispute')}
-              className="flex items-center justify-center gap-1.5 border border-gray-300 hover:bg-gray-50 text-gray-800 py-2.5 rounded-xl text-xs font-semibold disabled:opacity-40"
+              className="flex items-center justify-center gap-1.5 border border-black hover:bg-black/5 text-black py-2.5 rounded-xl text-xs font-semibold disabled:opacity-40"
             >
-              <AlertTriangle className="w-3.5 h-3.5 text-red-600" /> Dispute ({match.dispute_count || 0})
+              <AlertTriangle className="w-3.5 h-3.5 text-black" /> Dispute ({match.dispute_count || 0})
             </button>
           </div>
         )}
@@ -114,7 +112,7 @@ export const FanValidationCard: React.FC<Props> = ({ tournament, match, homeTeam
           type="button"
           disabled={busy}
           onClick={handleOfficialVerify}
-          className="w-full bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3.5 rounded-xl text-sm shadow-xs"
+          className="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3.5 rounded-xl text-sm"
         >
           Confirm official score
         </button>

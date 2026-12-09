@@ -9,9 +9,11 @@ import {
   ShieldCheck,
   CalendarPlus,
   Flag,
+  Camera,
 } from 'lucide-react';
 import { collection, addDoc, doc, setDoc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
+import { readCroppedImageDataUrl } from '../lib/imageUpload';
 import type {
   Tournament,
   TournamentTeam,
@@ -42,6 +44,7 @@ export const TournamentSetup: React.FC = () => {
 
   // Register team slot state
   const [teamName, setTeamName] = useState('');
+  const [teamBadgeUrl, setTeamBadgeUrl] = useState('');
   const [teamOfficialUid, setTeamOfficialUid] = useState('');
   const [isRegisteredClub, setIsRegisteredClub] = useState(false);
   const [savingTeam, setSavingTeam] = useState(false);
@@ -56,6 +59,7 @@ export const TournamentSetup: React.FC = () => {
 
   // Referee registration state
   const [refFullName, setRefFullName] = useState('');
+  const [refPhotoUrl, setRefPhotoUrl] = useState('');
   const [refPhone, setRefPhone] = useState('');
   const [refWard, setRefWard] = useState('');
   const [refLevel, setRefLevel] = useState<RefereeProfile['certification_level']>('Grassroots');
@@ -113,6 +117,7 @@ export const TournamentSetup: React.FC = () => {
     const existing = referees.find((r) => r.uid === currentUid);
     if (existing) {
       setRefFullName(existing.full_name);
+      setRefPhotoUrl(existing.photo_url || '');
       setRefPhone(existing.phone_number);
       setRefWard(existing.county_or_ward);
       setRefLevel(existing.certification_level);
@@ -151,6 +156,28 @@ export const TournamentSetup: React.FC = () => {
   const isFull = Boolean(
     selectedTournament && teamsInSelected.length >= selectedTournament.max_teams
   );
+
+  const handleTeamBadgeChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readCroppedImageDataUrl(file);
+      setTeamBadgeUrl(dataUrl);
+    } catch (err: any) {
+      setTeamMsg(err.message);
+    }
+  };
+
+  const handleRefPhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await readCroppedImageDataUrl(file);
+      setRefPhotoUrl(dataUrl);
+    } catch (err: any) {
+      setRefMsg(err.message);
+    }
+  };
 
   const handleAddOfficial = () => {
     const trimmed = backupOfficialUid.trim();
@@ -214,6 +241,7 @@ export const TournamentSetup: React.FC = () => {
       await addDoc(collection(db, 'tournament_teams'), {
         tournament_id: selectedTournament.id,
         team_name: teamName.trim(),
+        ...(teamBadgeUrl ? { badge_url: teamBadgeUrl } : {}),
         is_registered_club: isRegisteredClub,
         authorized_official_ids: [assignedUid],
         staff: [],
@@ -223,6 +251,7 @@ export const TournamentSetup: React.FC = () => {
         `Added ${teamName.trim()} (${teamsInSelected.length + 1}/${selectedTournament.max_teams} slots).`
       );
       setTeamName('');
+      setTeamBadgeUrl('');
       setTeamOfficialUid('');
       setIsRegisteredClub(false);
     } catch (err: any) {
@@ -289,6 +318,7 @@ export const TournamentSetup: React.FC = () => {
       await setDoc(doc(db, 'referees', currentUid), {
         uid: currentUid,
         full_name: refFullName.trim(),
+        ...(refPhotoUrl ? { photo_url: refPhotoUrl } : {}),
         phone_number: refPhone.trim(),
         county_or_ward: refWard.trim(),
         certification_level: refLevel,
@@ -321,16 +351,16 @@ export const TournamentSetup: React.FC = () => {
       {/* 1. Create Tournament Card */}
       <div className="space-y-4">
         <div className="px-1">
-          <h2 className="text-xl font-bold text-gray-900">Create tournament</h2>
-          <p className="inline-flex items-center gap-1 text-xs font-medium text-[#0F9D58] mt-0.5">
+          <h2 className="text-xl font-bold text-white">Create tournament</h2>
+          <p className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400 mt-0.5">
             <Check className="w-3.5 h-3.5 stroke-[2.5]" /> KFS sanctioned
           </p>
         </div>
 
         <form onSubmit={handleCreateTournament} className="space-y-4">
-          <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl border border-black p-4 space-y-4 text-black">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              <label className="block text-sm font-medium text-black mb-1.5">
                 Tournament name
               </label>
               <input
@@ -339,12 +369,12 @@ export const TournamentSetup: React.FC = () => {
                 placeholder="Likoni December Super Cup"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400"
+                className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-black placeholder:text-black/40"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              <label className="block text-sm font-medium text-black mb-1.5">
                 Venue
               </label>
               <input
@@ -353,21 +383,21 @@ export const TournamentSetup: React.FC = () => {
                 placeholder="Likoni Grounds, Mombasa"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-400"
+                className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-black placeholder:text-black/40"
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              <label className="block text-sm font-medium text-black mb-1.5">
                 Number of teams
               </label>
-              <div className="flex items-center justify-between border border-gray-300 rounded-xl px-3.5 py-2 bg-white">
-                <span className="text-sm font-semibold text-gray-900">{maxTeams}</span>
+              <div className="flex items-center justify-between border border-black rounded-xl px-3.5 py-2 bg-white">
+                <span className="text-sm font-semibold text-black">{maxTeams}</span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setMaxTeams((n) => Math.max(2, n - 2))}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+                    className="w-8 h-8 flex items-center justify-center rounded-lg text-black hover:bg-emerald-50"
                     aria-label="Decrease teams"
                   >
                     <Minus className="w-4 h-4" />
@@ -375,20 +405,20 @@ export const TournamentSetup: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setMaxTeams((n) => Math.min(64, n + 2))}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100"
+                    className="w-8 h-8 flex items-center justify-center rounded-lg text-black hover:bg-emerald-50"
                     aria-label="Increase teams"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <p className="text-xs text-gray-500 mt-1.5">
+              <p className="text-xs text-black/65 mt-1.5">
                 Most local cups run 8 or 16 teams.
               </p>
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1.5">
+              <label className="block text-sm font-medium text-black mb-1.5">
                 Registration closes
               </label>
               <input
@@ -396,15 +426,15 @@ export const TournamentSetup: React.FC = () => {
                 required
                 value={startDatetime}
                 onChange={(e) => setStartDatetime(e.target.value)}
-                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-gray-900"
+                className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2.5 text-sm text-black"
               />
             </div>
 
-            <div className="pt-1 border-t border-gray-100">
+            <div className="pt-1 border-t border-black/15">
               <button
                 type="button"
                 onClick={() => setShowOfficials(!showOfficials)}
-                className="text-xs font-medium text-[#0F9D58] hover:underline"
+                className="text-xs font-semibold text-emerald-700 hover:underline"
               >
                 {showOfficials
                   ? 'Hide tournament officials'
@@ -412,8 +442,8 @@ export const TournamentSetup: React.FC = () => {
               </button>
 
               {showOfficials && (
-                <div className="mt-3 space-y-2.5 bg-gray-50 p-3 rounded-xl border border-gray-200">
-                  <p className="text-xs text-gray-600">
+                <div className="mt-3 space-y-2.5 bg-black/5 p-3 rounded-xl border border-black/20">
+                  <p className="text-xs text-black/75">
                     Add up to 2 backup officials who can verify scores if you are unavailable.
                   </p>
                   <div className="flex gap-2">
@@ -423,15 +453,15 @@ export const TournamentSetup: React.FC = () => {
                       value={backupOfficialUid}
                       onChange={(e) => setBackupOfficialUid(e.target.value)}
                       disabled={officialIds.length >= 3}
-                      className="flex-1 bg-white border border-gray-300 rounded-lg px-3 py-1.5 text-xs text-gray-900"
+                      className="flex-1 bg-white border border-black rounded-lg px-3 py-1.5 text-xs text-black"
                     />
                     <button
                       type="button"
                       onClick={handleAddOfficial}
                       disabled={officialIds.length >= 3}
-                      className="inline-flex items-center gap-1 bg-gray-900 text-white px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40"
+                      className="inline-flex items-center gap-1 bg-black text-white px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40"
                     >
-                      <UserPlus className="w-3.5 h-3.5" /> Add
+                      <UserPlus className="w-3.5 h-3.5 text-emerald-400" /> Add
                     </button>
                   </div>
                   {officialIds.length > 0 && (
@@ -439,16 +469,16 @@ export const TournamentSetup: React.FC = () => {
                       {officialIds.map((uid, idx) => (
                         <li
                           key={uid}
-                          className="flex items-center justify-between text-xs bg-white px-2.5 py-1.5 rounded-lg border border-gray-200"
+                          className="flex items-center justify-between text-xs bg-white px-2.5 py-1.5 rounded-lg border border-black/20"
                         >
-                          <span className="font-mono text-gray-700 truncate">
+                          <span className="font-mono text-black truncate">
                             {uid} {idx === 0 && '(You)'}
                           </span>
                           {idx > 0 && (
                             <button
                               type="button"
                               onClick={() => handleRemoveOfficial(uid)}
-                              className="text-red-600"
+                              className="text-black hover:text-emerald-700"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -463,7 +493,7 @@ export const TournamentSetup: React.FC = () => {
           </div>
 
           {statusMsg && (
-            <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-xl">
+            <p className="text-xs font-semibold text-emerald-300 bg-black border border-emerald-500 px-3.5 py-2.5 rounded-xl">
               {statusMsg}
             </p>
           )}
@@ -471,7 +501,7 @@ export const TournamentSetup: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="w-full bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3.5 rounded-xl text-sm shadow-xs transition"
+            className="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3.5 rounded-xl text-sm transition"
           >
             {saving ? 'Creating...' : 'Create tournament'}
           </button>
@@ -479,16 +509,16 @@ export const TournamentSetup: React.FC = () => {
       </div>
 
       {/* 2. Register Team Slots Card */}
-      <div className="space-y-3 pt-2 border-t border-gray-200">
+      <div className="space-y-3 pt-2 border-t border-white/15">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h2 className="text-lg font-bold text-gray-900">Register participating teams</h2>
-            <p className="text-xs text-gray-500">
-              Assign a team manager UID so they can fill their squad roster
+            <h2 className="text-lg font-bold text-white">Register participating teams</h2>
+            <p className="text-xs text-white/65">
+              Upload team badge or flag and assign a team manager UID
             </p>
           </div>
           {selectedTournament && (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-50 text-[#0F9D58] border border-emerald-200 px-2.5 py-1 rounded-full">
+            <span className="inline-flex items-center gap-1 text-xs font-semibold bg-black text-emerald-400 border border-emerald-500 px-2.5 py-1 rounded-full">
               <Users className="w-3.5 h-3.5" /> {teamsInSelected.length}/{selectedTournament.max_teams}
             </span>
           )}
@@ -496,14 +526,14 @@ export const TournamentSetup: React.FC = () => {
 
         <form
           onSubmit={handleCreateTeam}
-          className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5"
+          className="bg-white rounded-2xl border border-black p-4 space-y-3.5 text-black"
         >
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-medium text-black mb-1">
               Target tournament
             </label>
             {tournaments.length === 0 ? (
-              <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
+              <p className="text-xs text-black/65 bg-black/5 border border-black/20 rounded-xl px-3 py-2.5">
                 Create a tournament above first before adding teams.
               </p>
             ) : (
@@ -514,7 +544,7 @@ export const TournamentSetup: React.FC = () => {
                   setTeamMsg('');
                   setMatchMsg('');
                 }}
-                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-sm text-black"
               >
                 {tournaments.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -526,7 +556,7 @@ export const TournamentSetup: React.FC = () => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-medium text-black mb-1">
               Team / squad name
             </label>
             <input
@@ -536,12 +566,37 @@ export const TournamentSetup: React.FC = () => {
               placeholder="e.g. Likoni United FC"
               value={teamName}
               onChange={(e) => setTeamName(e.target.value)}
-              className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+              className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black disabled:bg-black/10"
             />
           </div>
 
+          <div className="flex items-center gap-3 bg-black/5 border border-black/20 rounded-xl p-2.5">
+            {teamBadgeUrl ? (
+              <img
+                src={teamBadgeUrl}
+                alt="Team badge preview"
+                className="w-11 h-11 rounded-xl object-cover border border-black shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-xl bg-black text-emerald-400 flex items-center justify-center shrink-0">
+                <Camera className="w-4 h-4" />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <label className="block text-xs font-semibold text-black mb-1">
+                Team badge or flag (profile pic)
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleTeamBadgeChange}
+                className="block w-full text-xs text-black file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-black file:text-xs file:font-semibold file:bg-white file:text-black hover:file:bg-emerald-50"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-medium text-black mb-1">
               Authorized team official UID
             </label>
             <input
@@ -554,22 +609,22 @@ export const TournamentSetup: React.FC = () => {
               }
               value={teamOfficialUid}
               onChange={(e) => setTeamOfficialUid(e.target.value)}
-              className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900 disabled:bg-gray-100"
+              className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black disabled:bg-black/10"
             />
           </div>
 
-          <label className="flex items-center gap-2 text-xs text-gray-700">
+          <label className="flex items-center gap-2 text-xs text-black">
             <input
               type="checkbox"
               checked={isRegisteredClub}
               onChange={(e) => setIsRegisteredClub(e.target.checked)}
-              className="accent-[#0F9D58]"
+              className="accent-emerald-600"
             />
             <span>Registered FKF / county club (uncheck for indigenous / ad-hoc squad)</span>
           </label>
 
           {teamMsg && (
-            <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+            <p className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-600 px-3 py-2 rounded-xl">
               {teamMsg}
             </p>
           )}
@@ -577,7 +632,7 @@ export const TournamentSetup: React.FC = () => {
           <button
             type="submit"
             disabled={savingTeam || !selectedTournament || isFull}
-            className="w-full inline-flex items-center justify-center gap-1.5 bg-gray-900 hover:bg-gray-800 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
+            className="w-full inline-flex items-center justify-center gap-1.5 bg-black hover:bg-black/85 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
           >
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             {savingTeam
@@ -588,23 +643,36 @@ export const TournamentSetup: React.FC = () => {
           </button>
 
           {teamsInSelected.length > 0 && (
-            <div className="pt-3 border-t border-gray-100 space-y-1.5">
-              <p className="text-xs font-semibold text-gray-700">
+            <div className="pt-3 border-t border-black/15 space-y-1.5">
+              <p className="text-xs font-semibold text-black">
                 Registered teams ({teamsInSelected.length}/{selectedTournament?.max_teams})
               </p>
-              <ul className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+              <ul className="divide-y divide-black/15 border border-black rounded-xl overflow-hidden">
                 {teamsInSelected.map((tm) => (
                   <li
                     key={tm.id}
-                    className="flex items-center justify-between px-3 py-2 text-xs bg-gray-50"
+                    className="flex items-center justify-between px-3 py-2 text-xs bg-white"
                   >
-                    <div>
-                      <span className="font-semibold text-gray-900">{tm.team_name}</span>
-                      <span className="block font-mono text-[11px] text-gray-500">
-                        Official: {tm.authorized_official_ids[0]?.slice(0, 12)}...
-                      </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {tm.badge_url ? (
+                        <img
+                          src={tm.badge_url}
+                          alt={tm.team_name}
+                          className="w-8 h-8 rounded-lg object-cover border border-black shrink-0"
+                        />
+                      ) : (
+                        <span className="w-8 h-8 rounded-lg bg-black text-emerald-400 font-bold flex items-center justify-center shrink-0">
+                          {tm.team_name.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <span className="font-semibold text-black block truncate">{tm.team_name}</span>
+                        <span className="block font-mono text-[11px] text-black/65 truncate">
+                          Official: {tm.authorized_official_ids[0]?.slice(0, 12)}...
+                        </span>
+                      </div>
                     </div>
-                    <span className="text-[11px] font-medium text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-semibold text-black bg-emerald-50 border border-emerald-600 px-2 py-0.5 rounded shrink-0 ml-2">
                       {tm.roster.length} players
                     </span>
                   </li>
@@ -616,38 +684,38 @@ export const TournamentSetup: React.FC = () => {
       </div>
 
       {/* 3. Schedule Match Fixture Card */}
-      <div className="space-y-3 pt-2 border-t border-gray-200">
+      <div className="space-y-3 pt-2 border-t border-white/15">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h2 className="text-lg font-bold text-gray-900">Schedule match fixture</h2>
-            <p className="text-xs text-gray-500">
+            <h2 className="text-lg font-bold text-white">Schedule match fixture</h2>
+            <p className="text-xs text-white/65">
               Create a fixture and assign a registered referee
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 text-gray-700 border border-gray-200 px-2.5 py-1 rounded-full">
-            <CalendarPlus className="w-3.5 h-3.5 text-[#0F9D58]" /> {matchesInSelected.length}
+          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-black text-emerald-400 border border-emerald-500 px-2.5 py-1 rounded-full">
+            <CalendarPlus className="w-3.5 h-3.5" /> {matchesInSelected.length}
           </span>
         </div>
 
         <form
           onSubmit={handleScheduleMatch}
-          className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5"
+          className="bg-white rounded-2xl border border-black p-4 space-y-3.5 text-black"
         >
           {teamsInSelected.length < 2 ? (
-            <p className="text-xs text-gray-500 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
+            <p className="text-xs text-black/70 bg-black/5 border border-black/20 rounded-xl px-3 py-2.5">
               Register at least 2 teams in this tournament before scheduling a match.
             </p>
           ) : (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                  <label className="block text-xs font-medium text-black mb-1">
                     Home team
                   </label>
                   <select
                     value={homeTeamId}
                     onChange={(e) => setHomeTeamId(e.target.value)}
-                    className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                    className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-sm text-black"
                   >
                     {teamsInSelected.map((tm) => (
                       <option key={tm.id} value={tm.id}>
@@ -658,13 +726,13 @@ export const TournamentSetup: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                  <label className="block text-xs font-medium text-black mb-1">
                     Away team
                   </label>
                   <select
                     value={awayTeamId}
                     onChange={(e) => setAwayTeamId(e.target.value)}
-                    className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                    className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-sm text-black"
                   >
                     {teamsInSelected.map((tm) => (
                       <option key={tm.id} value={tm.id}>
@@ -676,14 +744,14 @@ export const TournamentSetup: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
+                <label className="block text-xs font-medium text-black mb-1">
                   Assigned referee
                 </label>
                 {referees.length > 0 && (
                   <select
                     value={referees.some((r) => r.uid === refereeUid) ? refereeUid : ''}
                     onChange={(e) => setRefereeUid(e.target.value)}
-                    className="w-full mb-2 bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900"
+                    className="w-full mb-2 bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-sm text-black"
                   >
                     <option value="">-- Select registered referee (or paste UID below) --</option>
                     {referees.map((r) => (
@@ -698,12 +766,12 @@ export const TournamentSetup: React.FC = () => {
                   placeholder="Referee UID (auto-filled when chosen above)"
                   value={refereeUid}
                   onChange={(e) => setRefereeUid(e.target.value)}
-                  className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+                  className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black"
                 />
               </div>
 
               {matchMsg && (
-                <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                <p className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-600 px-3 py-2 rounded-xl">
                   {matchMsg}
                 </p>
               )}
@@ -711,7 +779,7 @@ export const TournamentSetup: React.FC = () => {
               <button
                 type="submit"
                 disabled={savingMatch || !selectedTournament}
-                className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
+                className="w-full inline-flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
               >
                 <CalendarPlus className="w-4 h-4" />
                 {savingMatch ? 'Scheduling...' : 'Schedule match'}
@@ -720,25 +788,25 @@ export const TournamentSetup: React.FC = () => {
           )}
 
           {matchesInSelected.length > 0 && (
-            <div className="pt-3 border-t border-gray-100 space-y-1.5">
-              <p className="text-xs font-semibold text-gray-700">
+            <div className="pt-3 border-t border-black/15 space-y-1.5">
+              <p className="text-xs font-semibold text-black">
                 Scheduled matches ({matchesInSelected.length})
               </p>
-              <ul className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+              <ul className="divide-y divide-black/15 border border-black rounded-xl overflow-hidden">
                 {matchesInSelected.map((m) => (
                   <li
                     key={m.id}
-                    className="flex items-center justify-between px-3 py-2 text-xs bg-gray-50"
+                    className="flex items-center justify-between px-3 py-2 text-xs bg-white"
                   >
                     <div>
-                      <span className="font-semibold text-gray-900 block">
+                      <span className="font-semibold text-black block">
                         {getTeamName(m.home_team_id)} vs {getTeamName(m.away_team_id)}
                       </span>
-                      <span className="text-[11px] text-gray-500">
+                      <span className="text-[11px] text-black/65">
                         Ref: {getRefereeLabel(m.referee_id)}
                       </span>
                     </div>
-                    <span className="text-[11px] font-medium text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-semibold text-black bg-emerald-50 border border-emerald-600 px-2 py-0.5 rounded">
                       {m.status}
                     </span>
                   </li>
@@ -750,25 +818,50 @@ export const TournamentSetup: React.FC = () => {
       </div>
 
       {/* 4. Referee Registration Card */}
-      <div className="space-y-3 pt-2 border-t border-gray-200">
+      <div className="space-y-3 pt-2 border-t border-white/15">
         <div className="flex items-center justify-between px-1">
           <div>
-            <h2 className="text-lg font-bold text-gray-900">Referee registration</h2>
-            <p className="text-xs text-gray-500">
-              Register your match official profile so tournament organizers can assign you
+            <h2 className="text-lg font-bold text-white">Referee registration</h2>
+            <p className="text-xs text-white/65">
+              Upload your profile pic and register so organizers can assign you
             </p>
           </div>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-black text-emerald-400 border border-emerald-500 px-2.5 py-1 rounded-full">
             <Flag className="w-3.5 h-3.5" /> {referees.length}
           </span>
         </div>
 
         <form
           onSubmit={handleRegisterReferee}
-          className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5"
+          className="bg-white rounded-2xl border border-black p-4 space-y-3.5 text-black"
         >
+          <div className="flex items-center gap-3 bg-black/5 border border-black/20 rounded-xl p-2.5">
+            {refPhotoUrl ? (
+              <img
+                src={refPhotoUrl}
+                alt="Referee profile preview"
+                className="w-11 h-11 rounded-full object-cover border border-black shrink-0"
+              />
+            ) : (
+              <div className="w-11 h-11 rounded-full bg-black text-emerald-400 flex items-center justify-center shrink-0">
+                <Camera className="w-4 h-4" />
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <label className="block text-xs font-semibold text-black mb-1">
+                Referee profile pic
+              </label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleRefPhotoChange}
+                className="block w-full text-xs text-black file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-black file:text-xs file:font-semibold file:bg-white file:text-black hover:file:bg-emerald-50"
+              />
+            </div>
+          </div>
+
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-medium text-black mb-1">
               Referee full name
             </label>
             <input
@@ -777,13 +870,13 @@ export const TournamentSetup: React.FC = () => {
               placeholder="e.g. Salim Bakari"
               value={refFullName}
               onChange={(e) => setRefFullName(e.target.value)}
-              className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+              className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-black mb-1">
                 Phone number
               </label>
               <input
@@ -792,12 +885,12 @@ export const TournamentSetup: React.FC = () => {
                 placeholder="07XX XXX XXX"
                 value={refPhone}
                 onChange={(e) => setRefPhone(e.target.value)}
-                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+                className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-gray-700 mb-1">
+              <label className="block text-xs font-medium text-black mb-1">
                 County / Ward
               </label>
               <input
@@ -806,13 +899,13 @@ export const TournamentSetup: React.FC = () => {
                 placeholder="e.g. Likoni, Mombasa"
                 value={refWard}
                 onChange={(e) => setRefWard(e.target.value)}
-                className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+                className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">
+            <label className="block text-xs font-medium text-black mb-1">
               Officiating badge / level
             </label>
             <select
@@ -820,7 +913,7 @@ export const TournamentSetup: React.FC = () => {
               onChange={(e) =>
                 setRefLevel(e.target.value as RefereeProfile['certification_level'])
               }
-              className="w-full bg-white border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-sm text-gray-900 bg-white"
+              className="w-full bg-white border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-sm text-black"
             >
               <option value="Grassroots">Grassroots / Community Referee</option>
               <option value="Sub-County">Sub-County Referee</option>
@@ -830,7 +923,7 @@ export const TournamentSetup: React.FC = () => {
           </div>
 
           {refMsg && (
-            <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+            <p className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-600 px-3 py-2 rounded-xl">
               {refMsg}
             </p>
           )}
@@ -838,32 +931,45 @@ export const TournamentSetup: React.FC = () => {
           <button
             type="submit"
             disabled={savingRef}
-            className="w-full inline-flex items-center justify-center gap-1.5 bg-gray-900 hover:bg-gray-800 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
+            className="w-full inline-flex items-center justify-center gap-1.5 bg-black hover:bg-black/85 text-white font-semibold py-3 rounded-xl text-sm disabled:opacity-40"
           >
-            <Flag className="w-4 h-4 text-amber-400" />
+            <Flag className="w-4 h-4 text-emerald-400" />
             {savingRef ? 'Saving referee profile...' : 'Save referee registration'}
           </button>
 
           {referees.length > 0 && (
-            <div className="pt-3 border-t border-gray-100 space-y-1.5">
-              <p className="text-xs font-semibold text-gray-700">
+            <div className="pt-3 border-t border-black/15 space-y-1.5">
+              <p className="text-xs font-semibold text-black">
                 Registered referees ({referees.length})
               </p>
-              <ul className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+              <ul className="divide-y divide-black/15 border border-black rounded-xl overflow-hidden">
                 {referees.map((r) => (
                   <li
                     key={r.uid}
-                    className="flex items-center justify-between px-3 py-2 text-xs bg-gray-50"
+                    className="flex items-center justify-between px-3 py-2 text-xs bg-white"
                   >
-                    <div>
-                      <span className="font-semibold text-gray-900 block">
-                        {r.full_name} {r.uid === currentUid && '(You)'}
-                      </span>
-                      <span className="text-[11px] text-gray-500">
-                        {r.county_or_ward} • {r.phone_number}
-                      </span>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {r.photo_url ? (
+                        <img
+                          src={r.photo_url}
+                          alt={r.full_name}
+                          className="w-8 h-8 rounded-full object-cover border border-black shrink-0"
+                        />
+                      ) : (
+                        <span className="w-8 h-8 rounded-full bg-black text-emerald-400 font-bold flex items-center justify-center shrink-0">
+                          {r.full_name.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <span className="font-semibold text-black block truncate">
+                          {r.full_name} {r.uid === currentUid && '(You)'}
+                        </span>
+                        <span className="text-[11px] text-black/65 truncate block">
+                          {r.county_or_ward} • {r.phone_number}
+                        </span>
+                      </div>
                     </div>
-                    <span className="text-[11px] font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
+                    <span className="text-[11px] font-semibold text-black bg-emerald-50 border border-emerald-600 px-2 py-0.5 rounded shrink-0 ml-2">
                       {r.certification_level}
                     </span>
                   </li>

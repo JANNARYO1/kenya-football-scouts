@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Lock, Check, Plus, ShieldCheck, UserPlus, Trash2, Sparkles, X } from 'lucide-react';
+import { Lock, Check, Plus, ShieldCheck, UserPlus, Trash2, Sparkles, X, Camera } from 'lucide-react';
 import { doc, updateDoc, arrayUnion, arrayRemove, collection, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { createOrLinkPlayerPassport, filterPassportsByQuery } from '../lib/playerPassport';
+import { readCroppedImageDataUrl } from '../lib/imageUpload';
 import type {
   Tournament,
   TournamentTeam,
@@ -31,12 +32,15 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
   const [accessMsg, setAccessMsg] = useState('');
   const [playerName, setPlayerName] = useState('');
   const [nickname, setNickname] = useState('');
+  const [playerPhotoUrl, setPlayerPhotoUrl] = useState('');
   const [dob, setDob] = useState('');
   const [position, setPosition] = useState<SquadPlayer['position']>('MID');
   const [jersey, setJersey] = useState<number>(10);
   const [isCaptain, setIsCaptain] = useState(false);
   const [consentGranted, setConsentGranted] = useState(false);
+
   const [staffName, setStaffName] = useState('');
+  const [staffPhotoUrl, setStaffPhotoUrl] = useState('');
   const [staffRole, setStaffRole] = useState<ClubOfficial['role']>('Head Coach');
   const [staffPhone, setStaffPhone] = useState('');
   const [feedback, setFeedback] = useState('');
@@ -65,6 +69,9 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
     if (!nickname.trim() && passport.nicknames && passport.nicknames.length > 0) {
       setNickname(passport.nicknames[0]);
     }
+    if (!playerPhotoUrl && passport.photo_url) {
+      setPlayerPhotoUrl(passport.photo_url);
+    }
     setDob(passport.dob);
     setPosition(passport.primary_position);
     setConsentGranted(Boolean(passport.consent_granted));
@@ -72,6 +79,28 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
 
   const handleClearLinkedPassport = () => {
     setLinkedPassportId('');
+  };
+
+  const handlePlayerPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const url = await readCroppedImageDataUrl(file);
+      setPlayerPhotoUrl(url);
+    } catch (err: any) {
+      setFeedback(err.message);
+    }
+  };
+
+  const handleStaffPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const url = await readCroppedImageDataUrl(file);
+      setStaffPhotoUrl(url);
+    } catch (err: any) {
+      setFeedback(err.message);
+    }
   };
 
   const handleGrantTeamAccess = async (e: React.FormEvent) => {
@@ -112,9 +141,10 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
     const trimmedName = playerName.trim();
     const trimmedNickname = nickname.trim();
     try {
-      const { passportId, linkedExisting } = await createOrLinkPlayerPassport({
+      const { passportId, linkedExisting, photoUrl } = await createOrLinkPlayerPassport({
         fullName: trimmedName,
         nickname: trimmedNickname || undefined,
+        photoUrl: playerPhotoUrl || undefined,
         dob,
         position,
         consentGranted: true,
@@ -126,6 +156,7 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
       const newPlayer: SquadPlayer = {
         player_id: `plr_${Date.now()}`,
         passport_id: passportId,
+        ...(photoUrl ? { photo_url: photoUrl } : {}),
         full_name: trimmedName,
         ...(trimmedNickname ? { nickname: trimmedNickname } : {}),
         dob,
@@ -141,6 +172,7 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
 
       setPlayerName('');
       setNickname('');
+      setPlayerPhotoUrl('');
       setDob('');
       setLinkedPassportId('');
       setIsCaptain(false);
@@ -160,12 +192,14 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
     if (!canEdit) return;
     const newStaff: ClubOfficial = {
       full_name: staffName.trim(),
+      ...(staffPhotoUrl ? { photo_url: staffPhotoUrl } : {}),
       role: staffRole,
       phone_number: staffPhone.trim(),
     };
     try {
       await updateDoc(doc(db, 'tournament_teams', team.id), { staff: arrayUnion(newStaff) });
       setStaffName('');
+      setStaffPhotoUrl('');
       setStaffPhone('');
       setFeedback(`Added ${newStaff.full_name} (${newStaff.role}).`);
     } catch (err: any) {
@@ -176,28 +210,41 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
   return (
     <div className="max-w-md mx-auto space-y-4">
       <div className="flex items-start justify-between px-1">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">{team.team_name}</h2>
-          <p className="text-xs text-gray-500 mt-0.5">{tournament.name}</p>
+        <div className="flex items-center gap-3 min-w-0">
+          {team.badge_url ? (
+            <img
+              src={team.badge_url}
+              alt={team.team_name}
+              className="w-11 h-11 rounded-xl object-cover border border-white/25 shrink-0"
+            />
+          ) : (
+            <div className="w-11 h-11 rounded-xl bg-emerald-500 text-black font-bold text-sm flex items-center justify-center shrink-0">
+              {team.team_name.slice(0, 2).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0">
+            <h2 className="text-xl font-bold text-white truncate">{team.team_name}</h2>
+            <p className="text-xs text-white/65 mt-0.5 truncate">{tournament.name}</p>
+          </div>
         </div>
         {isKickoffLocked ? (
-          <span className="inline-flex items-center gap-1 text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-1 rounded-full">
-            <Lock className="w-3 h-3" /> Locked
+          <span className="inline-flex items-center gap-1 text-xs font-semibold bg-black text-white border border-white/30 px-2.5 py-1 rounded-full shrink-0">
+            <Lock className="w-3 h-3 text-emerald-400" /> Locked
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0F9D58]">
+          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 shrink-0">
             <Check className="w-3.5 h-3.5" /> Registration open
           </span>
         )}
       </div>
 
       {isTournamentOfficial && (
-        <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-xs space-y-3">
+        <div className="bg-white rounded-2xl border border-black p-4 space-y-3 text-black">
           <div className="flex items-center justify-between">
-            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-gray-900">
-              <ShieldCheck className="w-4 h-4 text-[#0F9D58]" /> Authorized team officials
+            <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold text-black">
+              <ShieldCheck className="w-4 h-4 text-emerald-600" /> Authorized team officials
             </h3>
-            <span className="text-[11px] font-medium text-gray-500">Organizer control</span>
+            <span className="text-[11px] font-medium text-black/65">Organizer control</span>
           </div>
 
           <form onSubmit={handleGrantTeamAccess} className="flex gap-2">
@@ -207,13 +254,13 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
               placeholder="Paste extra official UID"
               value={extraOfficialUid}
               onChange={(e) => setExtraOfficialUid(e.target.value)}
-              className="flex-1 border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3 py-2 text-xs text-gray-900"
+              className="flex-1 border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3 py-2 text-xs text-black"
             />
             <button
               type="submit"
-              className="inline-flex items-center gap-1 bg-gray-900 hover:bg-gray-800 text-white px-3.5 py-2 rounded-xl text-xs font-semibold"
+              className="inline-flex items-center gap-1 bg-black hover:bg-black/85 text-white px-3.5 py-2 rounded-xl text-xs font-semibold"
             >
-              <UserPlus className="w-3.5 h-3.5" /> Authorize
+              <UserPlus className="w-3.5 h-3.5 text-emerald-400" /> Authorize
             </button>
           </form>
 
@@ -221,14 +268,14 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
             {team.authorized_official_ids.map((uid) => (
               <li
                 key={uid}
-                className="flex items-center justify-between text-xs bg-gray-50 px-3 py-2 rounded-xl border border-gray-200/80"
+                className="flex items-center justify-between text-xs bg-black/5 px-3 py-2 rounded-xl border border-black/20"
               >
-                <span className="font-mono text-gray-700 truncate">{uid}</span>
+                <span className="font-mono text-black truncate">{uid}</span>
                 {team.authorized_official_ids.length > 1 && (
                   <button
                     type="button"
                     onClick={() => handleRevokeTeamAccess(uid)}
-                    className="text-red-600 hover:text-red-700 ml-2"
+                    className="text-black hover:text-emerald-700 ml-2"
                     aria-label="Remove official UID"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -238,64 +285,132 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
             ))}
           </ul>
 
-          {accessMsg && <p className="text-xs font-medium text-[#0F9D58]">{accessMsg}</p>}
+          {accessMsg && <p className="text-xs font-semibold text-emerald-700">{accessMsg}</p>}
         </div>
       )}
 
       {!isAuthorizedOfficial && (
-        <div className="bg-white border border-gray-200 rounded-2xl p-3.5 text-xs text-gray-600">
+        <div className="bg-white border border-black rounded-2xl p-3.5 text-xs text-black">
           Sign in as an authorized official for <strong>{team.team_name}</strong> to add players or coaching staff.
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3">
-        <h3 className="text-sm font-semibold text-gray-900">Squad list ({team.roster.length})</h3>
-        <div className="divide-y divide-gray-100">
+      <div className="bg-white rounded-2xl border border-black p-4 space-y-3 text-black">
+        <h3 className="text-sm font-semibold text-black">Squad list ({team.roster.length})</h3>
+        <div className="divide-y divide-black/15">
           {team.roster.map((p) => (
             <div key={p.player_id} className="flex items-center justify-between py-2.5 text-sm">
-              <div className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-gray-100 text-gray-800 text-xs font-semibold flex items-center justify-center">
+              <div className="flex items-center gap-2.5 min-w-0">
+                {p.photo_url ? (
+                  <img
+                    src={p.photo_url}
+                    alt={p.full_name}
+                    className="w-8 h-8 rounded-full object-cover border border-black shrink-0"
+                  />
+                ) : (
+                  <span className="w-8 h-8 rounded-full bg-black text-emerald-400 text-xs font-bold flex items-center justify-center shrink-0">
+                    {p.full_name.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <span className="w-7 h-7 rounded-lg bg-black/5 border border-black/20 text-black text-xs font-semibold flex items-center justify-center shrink-0">
                   {p.jersey_number}
                 </span>
-                <div>
-                  <p className="font-medium text-gray-900">
+                <div className="min-w-0">
+                  <p className="font-medium text-black truncate">
                     {p.full_name}{' '}
                     {p.nickname && (
-                      <span className="text-xs font-normal text-gray-500">"{p.nickname}"</span>
+                      <span className="text-xs font-normal text-black/65">"{p.nickname}"</span>
                     )}{' '}
-                    {p.is_captain && <span className="text-xs text-[#0F9D58] font-semibold">(C)</span>}
+                    {p.is_captain && <span className="text-xs text-emerald-700 font-semibold">(C)</span>}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-black/65 truncate">
                     {p.dob}{p.passport_id ? ` • ${p.passport_id}` : ''}
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
+              <span className="text-xs font-semibold text-black bg-emerald-50 border border-emerald-600 px-2 py-0.5 rounded-md shrink-0 ml-2">
                 {p.position}
               </span>
             </div>
           ))}
         </div>
+
+        {team.staff && team.staff.length > 0 && (
+          <div className="pt-3 border-t border-black/15 space-y-2">
+            <h4 className="text-xs font-semibold text-black">Technical bench ({team.staff.length})</h4>
+            <div className="divide-y divide-black/10">
+              {team.staff.map((st, idx) => (
+                <div key={`${st.full_name}_${idx}`} className="flex items-center justify-between py-2 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {st.photo_url ? (
+                      <img
+                        src={st.photo_url}
+                        alt={st.full_name}
+                        className="w-7 h-7 rounded-full object-cover border border-black shrink-0"
+                      />
+                    ) : (
+                      <span className="w-7 h-7 rounded-full bg-black text-white font-bold flex items-center justify-center shrink-0">
+                        {st.full_name.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <div className="min-w-0">
+                      <p className="font-semibold text-black truncate">{st.full_name}</p>
+                      <p className="text-black/65 truncate">{st.phone_number}</p>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold text-black bg-black/5 border border-black/20 px-2 py-0.5 rounded shrink-0">
+                    {st.role}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {canEdit && (
         <>
-          <form onSubmit={handleAddPlayer} className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5">
+          <form onSubmit={handleAddPlayer} className="bg-white rounded-2xl border border-black p-4 space-y-3.5 text-black">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-gray-900">Add player</h3>
+              <h3 className="text-sm font-semibold text-black">Add player</h3>
               {linkedPassportId && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium bg-emerald-50 text-[#0F9D58] border border-emerald-200 px-2 py-0.5 rounded-full">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-600 px-2 py-0.5 rounded-full">
                   Linked: {linkedPassportId.slice(0, 12)}...
                   <button
                     type="button"
                     onClick={handleClearLinkedPassport}
-                    className="ml-0.5 text-gray-500 hover:text-gray-800"
+                    className="ml-0.5 text-black hover:text-emerald-700"
                     aria-label="Unlink passport"
                   >
                     <X className="w-3 h-3" />
                   </button>
                 </span>
               )}
+            </div>
+
+            <div className="flex items-center gap-3 bg-black/5 border border-black/20 rounded-xl p-2.5">
+              {playerPhotoUrl ? (
+                <img
+                  src={playerPhotoUrl}
+                  alt="Player photo preview"
+                  className="w-11 h-11 rounded-full object-cover border border-black shrink-0"
+                />
+              ) : (
+                <div className="w-11 h-11 rounded-full bg-black text-emerald-400 flex items-center justify-center shrink-0">
+                  <Camera className="w-4 h-4" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <label className="block text-xs font-semibold text-black mb-1">
+                  Player profile pic
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePlayerPhotoUpload}
+                  className="block w-full text-xs text-black file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-black file:text-xs file:font-semibold file:bg-white file:text-black hover:file:bg-emerald-50"
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -305,23 +420,23 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
                 placeholder="Full name (e.g. Juma Omar)"
                 value={playerName}
                 onChange={(e) => setPlayerName(e.target.value)}
-                className="w-full border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+                className="w-full border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black"
               />
               <input
                 type="text"
                 placeholder="Nickname / pitch alias (optional, e.g. Kante)"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
-                className="w-full border border-gray-300 focus:border-[#0F9D58] focus:outline-none rounded-xl px-3.5 py-2 text-sm text-gray-900"
+                className="w-full border border-black focus:border-emerald-600 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-black"
               />
             </div>
 
             {nameSuggestions.length > 0 && (
-              <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5 space-y-1.5">
-                <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0F9D58]">
+              <div className="bg-emerald-50 border border-emerald-600 rounded-xl p-2.5 space-y-1.5">
+                <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800">
                   <Sparkles className="w-3 h-3" /> Existing player in database — tap to link:
                 </p>
-                <div className="divide-y divide-emerald-100 bg-white rounded-lg border border-emerald-200/80 overflow-hidden">
+                <div className="divide-y divide-black/15 bg-white rounded-lg border border-black overflow-hidden">
                   {nameSuggestions.map((match) => (
                     <button
                       key={match.id}
@@ -329,20 +444,33 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
                       onClick={() => handleSelectSuggestion(match)}
                       className="w-full text-left px-3 py-2 hover:bg-emerald-50 transition flex items-center justify-between gap-2"
                     >
-                      <div>
-                        <p className="text-xs font-semibold text-gray-900">
-                          {match.full_name}
-                          {match.nicknames && match.nicknames.length > 0 && (
-                            <span className="font-normal text-gray-500">
-                              {' '}({match.nicknames.join(', ')})
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-gray-500">
-                          DOB: {match.dob} • {match.team_ids.length} team(s)
-                        </p>
+                      <div className="flex items-center gap-2 min-w-0">
+                        {match.photo_url ? (
+                          <img
+                            src={match.photo_url}
+                            alt={match.full_name}
+                            className="w-7 h-7 rounded-full object-cover border border-black shrink-0"
+                          />
+                        ) : (
+                          <span className="w-7 h-7 rounded-full bg-black text-emerald-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {match.full_name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-black truncate">
+                            {match.full_name}
+                            {match.nicknames && match.nicknames.length > 0 && (
+                              <span className="font-normal text-black/65">
+                                {' '}({match.nicknames.join(', ')})
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-black/65">
+                            DOB: {match.dob} • {match.team_ids.length} team(s)
+                          </p>
+                        </div>
                       </div>
-                      <span className="text-[11px] font-semibold bg-gray-100 text-gray-700 px-2 py-0.5 rounded">
+                      <span className="text-[11px] font-semibold bg-black/5 border border-black/20 text-black px-2 py-0.5 rounded shrink-0">
                         {match.primary_position}
                       </span>
                     </button>
@@ -352,8 +480,8 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
             )}
 
             <div className="grid grid-cols-2 gap-2.5">
-              <input type="date" required value={dob} onChange={(e) => setDob(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900" />
-              <select value={position} onChange={(e) => setPosition(e.target.value as SquadPlayer['position'])} className="w-full border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white">
+              <input type="date" required value={dob} onChange={(e) => setDob(e.target.value)} className="w-full border border-black rounded-xl px-3 py-2 text-sm text-black" />
+              <select value={position} onChange={(e) => setPosition(e.target.value as SquadPlayer['position'])} className="w-full border border-black rounded-xl px-3 py-2 text-sm text-black bg-white">
                 <option value="GK">Goalkeeper (GK)</option>
                 <option value="DEF">Defender (DEF)</option>
                 <option value="MID">Midfielder (MID)</option>
@@ -361,34 +489,58 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
               </select>
             </div>
             <div className="flex items-center justify-between gap-3">
-              <input type="number" min={1} max={99} required value={jersey} onChange={(e) => setJersey(Number(e.target.value))} className="w-24 border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900" />
-              <label className="flex items-center gap-2 text-sm text-gray-700">
-                <input type="checkbox" checked={isCaptain} onChange={(e) => setIsCaptain(e.target.checked)} className="accent-[#0F9D58]" />
+              <input type="number" min={1} max={99} required value={jersey} onChange={(e) => setJersey(Number(e.target.value))} className="w-24 border border-black rounded-xl px-3.5 py-2 text-sm text-black" />
+              <label className="flex items-center gap-2 text-sm text-black">
+                <input type="checkbox" checked={isCaptain} onChange={(e) => setIsCaptain(e.target.checked)} className="accent-emerald-600" />
                 Team captain
               </label>
             </div>
-            <label className="flex items-start gap-2 text-xs text-gray-600 leading-relaxed">
-              <input type="checkbox" required checked={consentGranted} onChange={(e) => setConsentGranted(e.target.checked)} className="mt-0.5 accent-[#0F9D58]" />
+            <label className="flex items-start gap-2 text-xs text-black/80 leading-relaxed">
+              <input type="checkbox" required checked={consentGranted} onChange={(e) => setConsentGranted(e.target.checked)} className="mt-0.5 accent-emerald-600" />
               <span>Player consents to basic scouting profile collection under the Kenya Data Protection Act.</span>
             </label>
-            <button type="submit" className="w-full inline-flex items-center justify-center gap-1.5 bg-[#0F9D58] hover:bg-[#0D8A4D] text-white font-semibold py-3 rounded-xl text-sm">
+            <button type="submit" className="w-full inline-flex items-center justify-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-xl text-sm">
               <Plus className="w-4 h-4" /> {linkedPassportId ? 'Link & add player to squad' : 'Add player to squad'}
             </button>
           </form>
 
-          <form onSubmit={handleAddStaff} className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3">
-            <h3 className="text-sm font-semibold text-gray-900">Add team official</h3>
-            <input type="text" required placeholder="Official full name" value={staffName} onChange={(e) => setStaffName(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900" />
+          <form onSubmit={handleAddStaff} className="bg-white rounded-2xl border border-black p-4 space-y-3 text-black">
+            <h3 className="text-sm font-semibold text-black">Add team official</h3>
+            <div className="flex items-center gap-3 bg-black/5 border border-black/20 rounded-xl p-2.5">
+              {staffPhotoUrl ? (
+                <img
+                  src={staffPhotoUrl}
+                  alt="Official photo preview"
+                  className="w-10 h-10 rounded-full object-cover border border-black shrink-0"
+                />
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-black text-emerald-400 flex items-center justify-center shrink-0">
+                  <Camera className="w-4 h-4" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <label className="block text-xs font-semibold text-black mb-1">
+                  Official profile pic
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleStaffPhotoUpload}
+                  className="block w-full text-xs text-black file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-black file:text-xs file:font-semibold file:bg-white file:text-black hover:file:bg-emerald-50"
+                />
+              </div>
+            </div>
+            <input type="text" required placeholder="Official full name" value={staffName} onChange={(e) => setStaffName(e.target.value)} className="w-full border border-black rounded-xl px-3.5 py-2 text-sm text-black" />
             <div className="grid grid-cols-2 gap-2.5">
-              <select value={staffRole} onChange={(e) => setStaffRole(e.target.value as ClubOfficial['role'])} className="border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900 bg-white">
+              <select value={staffRole} onChange={(e) => setStaffRole(e.target.value as ClubOfficial['role'])} className="border border-black rounded-xl px-3 py-2 text-sm text-black bg-white">
                 <option value="Head Coach">Head Coach</option>
                 <option value="Assistant Coach">Assistant Coach</option>
                 <option value="Team Manager">Team Manager</option>
                 <option value="Medic">Medic</option>
               </select>
-              <input type="tel" required placeholder="07XX XXX XXX" value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} className="border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900" />
+              <input type="tel" required placeholder="07XX XXX XXX" value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} className="border border-black rounded-xl px-3.5 py-2 text-sm text-black" />
             </div>
-            <button type="submit" className="w-full bg-gray-900 hover:bg-gray-800 text-white font-semibold py-2.5 rounded-xl text-sm">
+            <button type="submit" className="w-full bg-black hover:bg-black/85 text-white font-semibold py-2.5 rounded-xl text-sm">
               Save official
             </button>
           </form>
@@ -396,7 +548,7 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
       )}
 
       {feedback && (
-        <p className="text-xs font-medium text-[#0F9D58] bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-xl">
+        <p className="text-xs font-semibold text-emerald-300 bg-black border border-emerald-500 px-3.5 py-2.5 rounded-xl">
           {feedback}
         </p>
       )}

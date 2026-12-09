@@ -186,30 +186,30 @@ export function App() {
     liveTeams.find((tm) => tm.id === activeMatch.away_team_id) || awayTeam;
 
   return (
-    <div className="min-h-screen bg-[#090D16] pitch-grid text-slate-100 pb-24">
-      <header className="sticky top-0 z-20 bg-[#090D16]/90 backdrop-blur-md border-b border-slate-800 px-4 py-3 flex items-center justify-between">
+    <div className="min-h-screen bg-black text-white pb-24">
+      <header className="sticky top-0 z-20 bg-black border-b border-white/15 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
-            <Shield className="w-5 h-5 text-slate-950 fill-slate-950" />
+          <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center">
+            <Shield className="w-5 h-5 text-black" />
           </div>
           <div>
             <h1 className="text-xl font-extrabold uppercase tracking-wider text-white leading-none">
               KFS <span className="text-emerald-400">SCOUTS</span>
             </h1>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-0.5">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-white/60 mt-0.5">
               Kenya Grassroots Telemetry
             </p>
           </div>
         </div>
 
         {user ? (
-          <span className="text-[11px] font-mono font-bold text-emerald-400 bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-500/30">
+          <span className="text-[11px] font-mono font-bold text-emerald-400 bg-black px-2.5 py-1 rounded-lg border border-emerald-500">
             ID:{user.uid.slice(0, 6)}
           </span>
         ) : (
           <button
             onClick={handleQuickSignIn}
-            className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold uppercase tracking-wider px-3.5 py-2 rounded-xl shadow-md shadow-emerald-500/20"
+            className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-extrabold uppercase tracking-wider px-3.5 py-2 rounded-xl"
           >
             <LogIn className="w-3.5 h-3.5" /> Sign In
           </button>
@@ -226,10 +226,10 @@ export function App() {
                 setSelectedTeamId('');
                 setSelectedMatchId('');
               }}
-              className="w-full bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+              className="w-full bg-black border border-white/25 rounded-xl px-3 py-2 text-xs font-bold text-white"
             >
               {tournaments.map((t) => (
-                <option key={t.id} value={t.id}>
+                <option key={t.id} value={t.id} className="bg-black text-white">
                   {t.name} ({t.location})
                 </option>
               ))}
@@ -246,7 +246,7 @@ export function App() {
                 <select
                   value={activeTeam.id}
                   onChange={(e) => setSelectedTeamId(e.target.value)}
-                  className="w-full bg-white border border-gray-300 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900"
+                  className="w-full bg-white border border-black rounded-xl px-3 py-2 text-xs font-semibold text-black"
                 >
                   {teamsForTournament.map((tm) => (
                     <option key={tm.id} value={tm.id}>
@@ -267,7 +267,7 @@ export function App() {
                 <select
                   value={activeMatch.id}
                   onChange={(e) => setSelectedMatchId(e.target.value)}
-                  className="w-full bg-[#111827] border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+                  className="w-full bg-black border border-white/25 rounded-xl px-3 py-2 text-xs font-bold text-white"
                 >
                   {matchesForTournament.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -304,7 +304,7 @@ export function App() {
         )}
       </main>
 
-      <nav className="fixed bottom-0 inset-x-0 z-20 bg-[#0D1320]/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 text-[10px] font-extrabold uppercase tracking-wider">
+      <nav className="fixed bottom-0 inset-x-0 z-20 bg-black border-t border-white/15 grid grid-cols-5 text-[10px] font-extrabold uppercase tracking-wider">
         {[
           { id: 'setup' as const, label: 'Cup Ops', icon: Trophy },
           { id: 'roster' as const, label: 'Squads', icon: Users },
@@ -318,7 +318,7 @@ export function App() {
               key={id}
               onClick={() => setActiveTab(id)}
               className={`relative flex flex-col items-center py-2.5 gap-1 transition ${
-                active ? 'text-emerald-400' : 'text-slate-500 hover:text-slate-300'
+                active ? 'text-emerald-400' : 'text-white/60 hover:text-white'
               }`}
             >
               {active && <span className="absolute top-0 inset-x-3 h-0.5 bg-emerald-400 rounded-full" />}
