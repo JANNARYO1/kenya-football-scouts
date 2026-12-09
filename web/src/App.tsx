@@ -12,6 +12,7 @@ import { FanValidationCard } from './components/FanValidationCard';
 import { PassportsView } from './components/PassportsView';
 import { PassportOnboardingModal } from './components/PassportOnboardingModal';
 import type { Tournament, TournamentTeam, Match, UserPassport } from '../../shared/types';
+import { getTournamentSubscription, setTournamentNotifications } from './lib/tournamentNotifications';
 
 type Tab = 'home' | 'roster' | 'teamsheet' | 'validate' | 'passports';
 
@@ -27,6 +28,63 @@ export function App() {
   const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+
+  const [alertsEnabled, setAlertsEnabled] = useState(false);
+  const [togglingAlerts, setTogglingAlerts] = useState(false);
+  const [liveAlert, setLiveAlert] = useState<string | null>(null);
+  const activeTournamentId = selectedTournament?.id ?? null;
+  const activeUserId = (typeof currentUser !== "undefined" && currentUser?.uid) || (typeof user !== "undefined" && (user?.uid || user?.id)) || null;
+
+  useEffect(() => {
+    if (!activeUserId || !activeTournamentId || typeof db === "undefined") {
+      setAlertsEnabled(false);
+      return;
+    }
+    let cancelled = false;
+    getTournamentSubscription(db, activeUserId, activeTournamentId).then((isOn) => {
+      if (!cancelled) setAlertsEnabled(isOn);
+    });
+    return () => { cancelled = true; };
+  }, [activeUserId, activeTournamentId]);
+
+  useEffect(() => {
+    if (!alertsEnabled || !activeTournamentId || typeof db === "undefined") return;
+    const q = query(collection(db, "tournament_updates"), where("tournamentId", "==", activeTournamentId));
+    let initialLoad = true;
+    const unsub = onSnapshot(q, (snap) => {
+      if (initialLoad) { initialLoad = false; return; }
+      snap.docChanges().forEach((change) => {
+        if (change.type === "added" || change.type === "modified") {
+          const msg = change.doc.data()?.message || change.doc.data()?.title || "Real-time tournament update received";
+          setLiveAlert(msg);
+          if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted" && document.hidden) {
+            new Notification("KFS Tournament Update", { body: msg });
+          }
+        }
+      });
+    });
+    return () => unsub();
+  }, [alertsEnabled, activeTournamentId]);
+
+  const handleToggleTournamentAlerts = async () => {
+    if (!activeUserId || !activeTournamentId || togglingAlerts || typeof db === "undefined") return;
+    setTogglingAlerts(true);
+    try {
+      const res = await setTournamentNotifications({
+        db,
+        app: typeof app !== "undefined" ? app : undefined,
+        userId: activeUserId,
+        tournamentId: activeTournamentId,
+        enabled: !alertsEnabled,
+      });
+      setAlertsEnabled(res.enabled);
+      if (res.permissionDenied) {
+        setLiveAlert("Browser notifications are blocked in site settings.");
+      }
+    } finally {
+      setTogglingAlerts(false);
+    }
+  };
 
   useEffect(() => {
     if (!window.history.state || !('kfsRoot' in window.history.state)) {
@@ -170,6 +228,29 @@ export function App() {
       </header>
 
       <main className="p-4">
+
+      {selectedTournament && (
+        <div className="px-4 py-2 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium opacity-80 truncate">{selectedTournament.name}</span>
+            <button
+              type="button"
+              onClick={handleToggleTournamentAlerts}
+              disabled={togglingAlerts || !activeUserId}
+              className={`px-3 py-1 rounded-full text-xs font-medium backdrop-blur-sm transition ${alertsEnabled ? 'bg-emerald-700/80 text-white' : 'bg-white/75 text-slate-900'}`}
+            >
+              {togglingAlerts ? "Saving..." : alertsEnabled ? "Alerts On" : "Turn On Alerts"}
+            </button>
+          </div>
+          {liveAlert && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-950/85 text-white text-xs flex items-center justify-between gap-2 backdrop-blur-md">
+              <span>{liveAlert}</span>
+              <button type="button" onClick={() => setLiveAlert(null)} className="text-emerald-200 underline">Dismiss</button>
+            </div>
+          )}
+        </div>
+      )}
+
         {activeTab === 'home' && (
           <LandingView
             uid={user?.uid || null}
