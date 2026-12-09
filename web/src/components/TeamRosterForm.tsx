@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Lock, Check, Plus, ShieldCheck, UserPlus, Trash2 } from 'lucide-react';
 import { doc, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
+import { createOrLinkPlayerPassport } from '../lib/playerPassport';
 import type { Tournament, TournamentTeam, SquadPlayer, ClubOfficial } from '../../../shared/types';
 
 interface Props {
@@ -64,22 +65,42 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
   const handleAddPlayer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canEdit || !consentGranted) return;
-    const newPlayer: SquadPlayer = {
-      player_id: `plr_${Date.now()}`,
-      full_name: playerName.trim(),
-      dob,
-      position,
-      jersey_number: Number(jersey),
-      is_captain: isCaptain,
-      consent_granted: true,
-    };
+
+    const trimmedName = playerName.trim();
     try {
-      await updateDoc(doc(db, 'tournament_teams', team.id), { roster: arrayUnion(newPlayer) });
+      const { passportId, linkedExisting } = await createOrLinkPlayerPassport({
+        fullName: trimmedName,
+        dob,
+        position,
+        consentGranted: true,
+        teamId: team.id,
+        tournamentId: tournament.id,
+      });
+
+      const newPlayer: SquadPlayer = {
+        player_id: `plr_${Date.now()}`,
+        passport_id: passportId,
+        full_name: trimmedName,
+        dob,
+        position,
+        jersey_number: Number(jersey),
+        is_captain: isCaptain,
+        consent_granted: true,
+      };
+
+      await updateDoc(doc(db, 'tournament_teams', team.id), {
+        roster: arrayUnion(newPlayer),
+      });
+
       setPlayerName('');
       setDob('');
       setIsCaptain(false);
       setConsentGranted(false);
-      setFeedback(`Added ${newPlayer.full_name} (#${newPlayer.jersey_number}).`);
+      setFeedback(
+        linkedExisting
+          ? `Added ${newPlayer.full_name} (#${newPlayer.jersey_number}) and linked existing passport (${passportId}).`
+          : `Added ${newPlayer.full_name} (#${newPlayer.jersey_number}) and created passport (${passportId}).`
+      );
     } catch (err: any) {
       setFeedback(`Error: ${err.message}`);
     }
@@ -102,6 +123,7 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
       setFeedback(`Error: ${err.message}`);
     }
   };
+
   return (
     <div className="max-w-md mx-auto space-y-4">
       <div className="flex items-start justify-between px-1">
@@ -190,7 +212,9 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
                   <p className="font-medium text-gray-900">
                     {p.full_name} {p.is_captain && <span className="text-xs text-[#0F9D58] font-semibold">(C)</span>}
                   </p>
-                  <p className="text-xs text-gray-500">{p.dob}</p>
+                  <p className="text-xs text-gray-500">
+                    {p.dob}{p.passport_id ? ` • ${p.passport_id}` : ''}
+                  </p>
                 </div>
               </div>
               <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2 py-0.5 rounded-md">
@@ -241,7 +265,7 @@ export const TeamRosterForm: React.FC<Props> = ({ tournament, team }) => {
                 <option value="Team Manager">Team Manager</option>
                 <option value="Medic">Medic</option>
               </select>
-              <input type="tel" required placeholder="07XX XXX XXX" value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} className="border border-gray-300 rounded-xl px-3 py-2 text-sm text-gray-900" />
+              <input type="tel" required placeholder="07XX XXX XXX" value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} className="border border-gray-300 rounded-xl px-3.5 py-2 text-sm text-gray-900" />
             </div>
             <button type="submit" className="w-full bg-gray-900 hover:bg-gray-800 text-white font-semibold py-2.5 rounded-xl text-sm">
               Save official

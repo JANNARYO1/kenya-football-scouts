@@ -19,6 +19,11 @@ service cloud.firestore {
       return t.status == 'Registration_Open' && request.time < timestamp.value(t.start_datetime);
     }
 
+    match /player_passports/{passportId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+    }
+
     match /tournament_teams/{teamDocId} {
       allow read: if true;
 

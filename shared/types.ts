@@ -2,17 +2,17 @@ export type TournamentStatus = 'Draft' | 'Registration_Open' | 'Live' | 'Complet
 
 export type MatchStatus =
   | 'Scheduled'
-  | 'Pending'    // Submitted by Referee or Team Official
-  | 'Disputed'   // Flagged by fans; shows "Disputed" badge until verified
-  | 'Official';  // Submitted or verified by a Tournament Official
+  | 'Pending'
+  | 'Disputed'
+  | 'Official';
 
 export interface Tournament {
   id: string;
   name: string;
   location: string;
-  start_datetime: string; // Locks team count, team names & rosters once reached
+  start_datetime: string;
   max_teams: number;
-  official_ids: string[]; // Max 3 UIDs (Creator + up to 2 emergency backups)
+  official_ids: string[];
   status: TournamentStatus;
   created_at: string;
 }
@@ -25,20 +25,34 @@ export interface ClubOfficial {
 
 export interface SquadPlayer {
   player_id: string;
+  passport_id?: string;
   full_name: string;
   dob: string;
   position: 'GK' | 'DEF' | 'MID' | 'FWD';
   jersey_number: number;
   is_captain: boolean;
-  consent_granted: boolean; // Kenya Data Protection Act compliance
+  consent_granted: boolean;
+}
+
+export interface PlayerPassport {
+  id: string;
+  full_name: string;
+  normalized_key: string;
+  dob: string;
+  primary_position: SquadPlayer['position'];
+  consent_granted: boolean;
+  team_ids: string[];
+  tournament_ids: string[];
+  created_at: string;
+  updated_at: string;
 }
 
 export interface TournamentTeam {
   id: string;
   tournament_id: string;
   team_name: string;
-  is_registered_club: boolean; // False for indigenous / ad-hoc squads
-  authorized_official_ids: string[]; // Only these UIDs can add/edit staff & players
+  is_registered_club: boolean;
+  authorized_official_ids: string[];
   staff: ClubOfficial[];
   roster: SquadPlayer[];
 }
@@ -58,8 +72,8 @@ export interface Match {
   referee_id?: string;
   home_score: number;
   away_score: number;
-  home_lineup_ids: string[]; // Filtered strictly from home team's locked roster
-  away_lineup_ids: string[]; // Filtered strictly from away team's locked roster
+  home_lineup_ids: string[];
+  away_lineup_ids: string[];
   events: MatchEvent[];
   status: MatchStatus;
   submitted_by_uid?: string;
