@@ -26,8 +26,30 @@ export function App() {
   const [showAbout, setShowAbout] = useState(false);
 
   const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null);
+  const [installPromptEvent, setInstallPromptEvent] = useState<any>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPromptEvent(e);
+    };
+    const onInstalled = () => setInstallPromptEvent(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPromptEvent) return;
+    installPromptEvent.prompt();
+    await installPromptEvent.userChoice;
+    setInstallPromptEvent(null);
+  };
 
   const [alertsEnabled, setAlertsEnabled] = useState(false);
   const [togglingAlerts, setTogglingAlerts] = useState(false);
@@ -228,6 +250,18 @@ export function App() {
       </header>
 
       <main className="p-4">
+      {installPromptEvent && (
+        <div className="px-4 pt-2 flex justify-end">
+          <button
+            type="button"
+            onClick={handleInstallApp}
+            className="px-3 py-1 rounded-full text-xs font-medium bg-white/80 text-slate-900 backdrop-blur-sm border border-emerald-900/15"
+          >
+            Add to Desktop
+          </button>
+        </div>
+      )}
+
 
       {selectedTournament && (
         <div className="px-4 py-2 flex flex-col gap-2">
