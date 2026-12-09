@@ -11,6 +11,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { Trophy, Users, ClipboardList, CheckCircle2, UserCheck, Shield } from 'lucide-react';
 import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
+import { TournamentStandings } from './components/TournamentStandings';
 import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
@@ -30,6 +31,7 @@ export function App() {
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [selectedTournamentId, setSelectedTournamentId] = useState<string>('');
+  const [selectedTeamId, setSelectedTeamId] = useState<string>('');
   const [selectedMatchId, setSelectedMatchId] = useState<string>('');
 
   useEffect(() => {
@@ -42,11 +44,9 @@ export function App() {
     const unsubTournaments = onSnapshot(collection(db, 'tournaments'), (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Tournament));
       setTournaments(list);
-      if (list.length > 0 && !list.some((t) => t.id === selectedTournamentId)) {
-        setSelectedTournamentId(list[0].id);
-      } else if (list.length === 0) {
-        setSelectedTournamentId('');
-      }
+      setSelectedTournamentId((prev) =>
+        list.length === 0 ? '' : list.some((t) => t.id === prev) ? prev : list[0].id
+      );
     });
 
     const unsubTeams = onSnapshot(collection(db, 'tournament_teams'), (snap) => {
@@ -57,11 +57,6 @@ export function App() {
     const unsubMatches = onSnapshot(collection(db, 'matches'), (snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as Match));
       setMatches(list);
-      if (list.length > 0 && !list.some((m) => m.id === selectedMatchId)) {
-        setSelectedMatchId(list[0].id);
-      } else if (list.length === 0) {
-        setSelectedMatchId('');
-      }
     });
 
     return () => {
@@ -69,7 +64,7 @@ export function App() {
       unsubTeams();
       unsubMatches();
     };
-  }, [selectedTournamentId, selectedMatchId]);
+  }, []);
 
   const handleGoogleAuth = async () => {
     setAuthNotice('');
@@ -97,15 +92,23 @@ export function App() {
   const tournamentTeams = activeTournament
     ? teams.filter((tm) => tm.tournament_id === activeTournament.id)
     : teams;
-  const activeTeam = tournamentTeams[0];
+  const activeTeam =
+    tournamentTeams.find((tm) => tm.id === selectedTeamId) || tournamentTeams[0];
   const tournamentMatches = activeTournament
     ? matches.filter((m) => m.tournament_id === activeTournament.id)
     : matches;
-  const activeMatch = tournamentMatches.find((m) => m.id === selectedMatchId) || tournamentMatches[0];
-  const homeTeam = tournamentTeams.find((tm) => tm.id === activeMatch?.home_team_id) || tournamentTeams[0];
+  const activeMatch =
+    tournamentMatches.find((m) => m.id === selectedMatchId) || tournamentMatches[0];
+  const homeTeam =
+    tournamentTeams.find((tm) => tm.id === activeMatch?.home_team_id) || tournamentTeams[0];
   const awayTeam =
     tournamentTeams.find((tm) => tm.id === activeMatch?.away_team_id) ||
     tournamentTeams.find((tm) => tm.id !== homeTeam?.id);
+
+  const teamLabel = (id: string) =>
+    tournamentTeams.find((tm) => tm.id === id)?.team_name ||
+    teams.find((tm) => tm.id === id)?.team_name ||
+    id;
 
   const navTabs = [
     { id: 'setup' as const, label: 'Tournaments', icon: Trophy },
@@ -194,7 +197,79 @@ export function App() {
           </div>
         )}
 
-        {activeTab === 'setup' && <TournamentSetup />}
+        {tournaments.length > 0 && activeTab !== 'passport' && activeTab !== 'admin' && (
+          <div className="max-w-md mx-auto bg-white rounded-2xl border border-gray-200/80 p-3 shadow-xs space-y-2">
+            <label className="block text-[11px] font-semibold text-gray-500">
+              Active tournament ({tournaments.length})
+            </label>
+            <select
+              value={activeTournament?.id || ''}
+              onChange={(e) => {
+                setSelectedTournamentId(e.target.value);
+                setSelectedTeamId('');
+                setSelectedMatchId('');
+              }}
+              className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs font-semibold text-gray-900 bg-white"
+            >
+              {tournaments.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} • {t.location}
+                </option>
+              ))}
+            </select>
+
+            {(activeTab === 'teamsheet' || activeTab === 'validate') && tournamentMatches.length > 0 && (
+              <div className="pt-1">
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                  Select fixture ({tournamentMatches.length})
+                </label>
+                <select
+                  value={activeMatch?.id || ''}
+                  onChange={(e) => setSelectedMatchId(e.target.value)}
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-900 bg-white"
+                >
+                  {tournamentMatches.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {teamLabel(m.home_team_id)} {m.home_score}–{m.away_score} {teamLabel(m.away_team_id)} ({m.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {activeTab === 'roster' && tournamentTeams.length > 1 && (
+              <div className="pt-1">
+                <label className="block text-[11px] font-semibold text-gray-500 mb-1">
+                  Select team ({tournamentTeams.length})
+                </label>
+                <select
+                  value={activeTeam?.id || ''}
+                  onChange={(e) => setSelectedTeamId(e.target.value)}
+                  className="w-full border border-gray-300 rounded-xl px-3 py-2 text-xs text-gray-900 bg-white"
+                >
+                  {tournamentTeams.map((tm) => (
+                    <option key={tm.id} value={tm.id}>
+                      {tm.team_name} ({tm.roster?.length || 0} players)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'setup' && (
+          <div className="max-w-md mx-auto space-y-4">
+            {activeTournament && (
+              <TournamentStandings
+                tournament={activeTournament}
+                teams={tournamentTeams}
+                matches={tournamentMatches}
+              />
+            )}
+            <TournamentSetup />
+          </div>
+        )}
 
         {activeTab === 'roster' &&
           (activeTournament && activeTeam ? (
