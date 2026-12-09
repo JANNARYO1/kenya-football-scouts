@@ -12,6 +12,7 @@ import { Trophy, Users, ClipboardList, CheckCircle2, UserCheck, Shield } from 'l
 import { auth, db } from './lib/firebase';
 import { TournamentSetup } from './components/TournamentSetup';
 import { TournamentStandings } from './components/TournamentStandings';
+import { FixtureScheduler } from './components/FixtureScheduler';
 import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
@@ -267,6 +268,12 @@ export function App() {
                 tournament={activeTournament}
                 teams={tournamentTeams}
                 matches={tournamentMatches}
+              />
+            )}
+            <FixtureScheduler
+                tournament={activeTournament}
+                teams={tournamentTeams}
+                onCreated={(matchId) => setSelectedMatchId(matchId)}
               />
             )}
             <TournamentSetup />
