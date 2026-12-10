@@ -64,6 +64,7 @@ export interface RefereeProfile {
 }
 
 export interface TournamentTeam {
+  photo_url?: string;
   id: string;
   tournament_id: string;
   team_name: string;
