@@ -62,135 +62,7 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
       },
       () => {}
     );
-    return () => unsub();
-  }, []);
 
-  const playerSummaries = useMemo<PlayerSummary[]>(() => {
-    const map = new Map<string, PlayerSummary>();
-
-    const ensureEntry = (
-      passportId: string,
-      fullName: string,
-      nicknames: string[],
-      dob: string,
-      position: SquadPlayer['position'],
-      consentGranted: boolean,
-      photoUrl?: string
-    ): PlayerSummary => {
-      const existing = map.get(passportId);
-      if (existing) {
-        if (photoUrl && !existing.photoUrl) existing.photoUrl = photoUrl;
-        for (const n of nicknames) {
-          if (n && !existing.nicknames.includes(n)) existing.nicknames.push(n);
-        }
-        return existing;
-      }
-      const created: PlayerSummary = {
-        passportId,
-        fullName,
-        nicknames: [...nicknames],
-        photoUrl,
-        dob,
-        position,
-        consentGranted,
-        linkedTeams: [],
-        linkedTournaments: [],
-        stats: { appearances: 0, goals: 0, assists: 0, yellowCards: 0, redCards: 0 },
-        matchHistory: [],
-      };
-      map.set(passportId, created);
-      return created;
-    };
-
-    for (const p of passports) {
-      ensureEntry(
-        p.id,
-        p.full_name,
-        p.nicknames || [],
-        p.dob,
-        p.primary_position,
-        p.consent_granted,
-        p.photo_url
-      );
-    }
-
-    const playerIdToPassportKey = new Map<string, string>();
-
-    for (const team of teams) {
-      const tournament = tournaments.find((t) => t.id === team.tournament_id);
-      for (const sp of team.roster || []) {
-        const passportId = sp.passport_id || `passport_${buildPassportKey(sp.full_name, sp.dob)}`;
-        playerIdToPassportKey.set(sp.player_id, passportId);
-        const entry = ensureEntry(
-          passportId,
-          sp.full_name,
-          sp.nickname ? [sp.nickname] : [],
-          sp.dob,
-          sp.position,
-          sp.consent_granted,
-          sp.photo_url
-        );
-        if (!entry.linkedTeams.some((lt) => lt.teamId === team.id)) {
-          entry.linkedTeams.push({
-            teamId: team.id,
-            teamName: team.team_name,
-            badgeUrl: team.badge_url,
-            tournamentId: team.tournament_id,
-            jersey: sp.jersey_number,
-            isCaptain: sp.is_captain,
-          });
-        }
-        if (tournament && !entry.linkedTournaments.some((tt) => tt.tournamentId === tournament.id)) {
-          entry.linkedTournaments.push({
-            tournamentId: tournament.id,
-            name: tournament.name,
-            location: tournament.location,
-            status: tournament.status,
-          });
-        }
-      }
-    }
-
-    for (const m of matches) {
-      const homeName = teams.find((t) => t.id === m.home_team_id)?.team_name || m.home_team_id;
-      const awayName = teams.find((t) => t.id === m.away_team_id)?.team_name || m.away_team_id;
-      const label = `${homeName} ${m.home_score}–${m.away_score} ${awayName}`;
-
-      const lineups = [...(m.home_lineup_ids || []), ...(m.away_lineup_ids || [])];
-      const matchEvents = m.events || [];
-
-      for (const entry of map.values()) {
-        const matchedPlayerIds = Array.from(playerIdToPassportKey.entries())
-          .filter(([, pId]) => pId === entry.passportId)
-          .map(([plrId]) => plrId);
-
-        const appeared = matchedPlayerIds.some((id) => lineups.includes(id));
-        const pEvents = matchEvents.filter((ev) => matchedPlayerIds.includes(ev.player_id));
-        const goals = pEvents.filter((ev) => ev.type === 'GOAL').length;
-        const assists = pEvents.filter((ev) => ev.type === 'ASSIST').length;
-        const yellows = pEvents.filter((ev) => ev.type === 'YELLOW_CARD').length;
-        const reds = pEvents.filter((ev) => ev.type === 'RED_CARD').length;
-
-        if (appeared || pEvents.length > 0) {
-          if (appeared) entry.stats.appearances += 1;
-          entry.stats.goals += goals;
-          entry.stats.assists += assists;
-          entry.stats.yellowCards += yellows;
-          entry.stats.redCards += reds;
-          entry.matchHistory.push({
-            matchId: m.id,
-            label,
-            status: m.status,
-            goals,
-            assists,
-            cards: yellows + reds,
-          });
-        }
-      }
-    }
-
-    return Array.from(map.values());
-  }, [passports, teams, tournaments, matches]);
 
   const filteredPlayers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -198,9 +70,9 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
     return playerSummaries.filter(
       (p) =>
         p.fullName.toLowerCase().includes(q) ||
-        p.nicknames.some((n) => n.toLowerCase().includes(q)) ||
         p.passportId.toLowerCase().includes(q) ||
-        p.position.toLowerCase().includes(q)
+        p.position.toLowerCase().includes(q) ||
+        (p.nicknames || []).some((n) => n.toLowerCase().includes(q))
     );
   }, [playerSummaries, searchQuery]);
 
@@ -209,68 +81,60 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
     filteredPlayers[0] ||
     null;
 
-  const copyToClipboard = async (value: string, type: 'id' | 'link') => {
+  const copyPassportId = async (value: string) => {
     try {
       await navigator.clipboard.writeText(value);
-      setCopiedType(type);
-      setTimeout(() => setCopiedType(null), 2000);
+      setCopiedType('id');
+      setTimeout(() => setCopiedType(null), 1800);
     } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = value;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      setCopiedType(type);
-      setTimeout(() => setCopiedType(null), 2000);
+      // Clipboard fallback ignored in restricted webviews
     }
   };
 
-  const handleCopyId = () => {
-    if (!activePlayer) return;
-    copyToClipboard(activePlayer.passportId, 'id');
+  const copyPassportLink = async (id: string) => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('passport', id);
+      await navigator.clipboard.writeText(url.toString());
+      setCopiedType('link');
+      setTimeout(() => setCopiedType(null), 1800);
+    } catch {
+      // Clipboard fallback ignored in restricted webviews
+    }
   };
 
-  const handleCopyLink = () => {
-    if (!activePlayer || typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
-    url.searchParams.set('passport', activePlayer.passportId);
-    window.history.replaceState({}, '', url.toString());
-    copyToClipboard(url.toString(), 'link');
-  };
+  const playerPhoto = activePlayer?.photoUrl || '/images/team-placeholder.jpg';
 
   return (
-    <div className="max-w-lg mx-auto bg-black border border-white/20 rounded-2xl overflow-hidden text-white">
-      <div className="bg-black p-4 border-b border-white/15">
+    <div className="max-w-lg mx-auto bg-white/95 backdrop-blur-sm border border-emerald-900/10 rounded-2xl overflow-hidden shadow-xs text-slate-900">
+      <div className="bg-emerald-50/70 p-4 border-b border-slate-200/80 space-y-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center">
-            <IdCard className="w-5 h-5 text-black" />
+          <div className="w-10 h-10 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
+            <IdCard className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-xl font-extrabold uppercase text-white leading-tight">
-              Player Scouting Passport
+            <h2 className="text-lg font-bold text-slate-900 leading-tight">
+              Player Passport
             </h2>
-            <p className="text-[11px] uppercase tracking-wider text-white/65">
-              Linked Squads, Tournaments & Verified Match Stats
+            <p className="text-xs text-slate-600">
+              Identity, verified records &amp; participation history
             </p>
           </div>
         </div>
 
-        <div className="mt-3 relative">
-          <Search className="w-4 h-4 text-black/60 absolute left-3 top-2.5" />
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search name, nickname, passport ID, or position..."
+            placeholder="Search player name, ID, nickname, or position..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-white border border-black rounded-xl pl-9 pr-3 py-2 text-xs text-black placeholder:text-black/50"
+            className="w-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
           />
         </div>
 
         {filteredPlayers.length > 0 && (
-          <div className="mt-2.5 flex gap-1.5 overflow-x-auto pb-1">
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
             {filteredPlayers.map((p) => {
               const isSelected = activePlayer?.passportId === p.passportId;
               return (
@@ -278,14 +142,13 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
                   key={p.passportId}
                   type="button"
                   onClick={() => setSelectedId(p.passportId)}
-                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                  className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
                     isSelected
-                      ? 'bg-emerald-500 text-black border-emerald-500'
-                      : 'bg-black text-white border-white/25 hover:border-emerald-400'
+                      ? 'bg-emerald-700 text-white border-emerald-700'
+                      : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50/60'
                   }`}
                 >
                   {p.fullName}
-                  {p.nicknames[0] ? ` "${p.nicknames[0]}"` : ''}
                 </button>
               );
             })}
@@ -294,131 +157,148 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
       </div>
 
       {!activePlayer ? (
-        <div className="p-6 text-center text-xs text-white/65">
-          No player passports found matching "{searchQuery}".
+        <div className="p-6 text-center text-xs text-slate-600">
+          No player passports found yet. Add a player on Squads to create one.
         </div>
       ) : (
         <div className="p-4 space-y-4">
-          <div className="bg-white border border-black rounded-xl p-3.5 space-y-3 text-black">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-3 min-w-0">
-                {activePlayer.photoUrl ? (
-                  <img
-                    src={activePlayer.photoUrl}
-                    alt={activePlayer.fullName}
-                    className="w-14 h-14 rounded-full object-cover border border-black shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-black text-emerald-400 font-bold text-lg flex items-center justify-center shrink-0">
-                    {activePlayer.fullName.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg font-extrabold uppercase text-black">
-                      {activePlayer.fullName}
-                    </h3>
-                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-500 text-black">
-                      {activePlayer.position}
-                    </span>
-                  </div>
-                  {activePlayer.nicknames.length > 0 && (
-                    <p className="text-xs font-semibold text-emerald-700 mt-0.5">
-                      AKA: {activePlayer.nicknames.map((n) => `"${n}"`).join(', ')}
-                    </p>
-                  )}
-                  <p className="text-[11px] font-mono text-black mt-0.5 truncate">
-                    {activePlayer.passportId}
-                  </p>
-                  <p className="text-[11px] text-black/65 mt-1">DOB: {activePlayer.dob}</p>
+          {/* Identity & Photo */}
+          <div className="bg-white border border-slate-200/80 rounded-xl p-3.5 space-y-3">
+            <div className="flex items-start gap-3">
+              <img
+                src={playerPhoto}
+                alt={activePlayer.fullName}
+                className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-base font-bold text-slate-900 truncate">
+                    {activePlayer.fullName}
+                  </h3>
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    {activePlayer.position}
+                  </span>
                 </div>
+                <p className="text-xs font-mono text-emerald-800 mt-0.5 truncate">
+                  {activePlayer.passportId}
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">DOB: {activePlayer.dob}</p>
+                {activePlayer.nicknames && activePlayer.nicknames.length > 0 && (
+                  <p className="text-[11px] text-slate-500 mt-0.5">
+                    AKA: {activePlayer.nicknames.join(', ')}
+                  </p>
+                )}
               </div>
+            </div>
 
-              {activePlayer.consentGranted && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase bg-emerald-50 text-emerald-800 border border-emerald-600 px-2.5 py-1 rounded-full shrink-0">
-                  <ShieldCheck className="w-3 h-3" /> ODPC Consent
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+              {activePlayer.consentGranted ? (
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-full">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Consent recorded
                 </span>
+              ) : (
+                <span className="text-[11px] text-slate-500">Consent not flagged</span>
               )}
-            </div>
 
-            <div className="grid grid-cols-2 gap-2 pt-2 border-t border-black/15">
-              <button
-                type="button"
-                onClick={handleCopyId}
-                className="flex items-center justify-center gap-1.5 bg-black hover:bg-black/85 text-white py-2 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition"
-              >
-                {copiedType === 'id' ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-400" /> ID Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5 text-emerald-400" /> Copy Passport ID
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="flex items-center justify-center gap-1.5 bg-white hover:bg-emerald-50 border border-black text-black py-2 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider transition"
-              >
-                {copiedType === 'link' ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" /> Link Copied
-                  </>
-                ) : (
-                  <>
-                    <Link2 className="w-3.5 h-3.5 text-emerald-600" /> Copy Direct Link
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-5 gap-1.5 text-center">
-            {[
-              { label: 'APPS', value: activePlayer.stats.appearances },
-              { label: 'GOALS', value: activePlayer.stats.goals },
-              { label: 'ASSISTS', value: activePlayer.stats.assists },
-              { label: 'YC', value: activePlayer.stats.yellowCards },
-              { label: 'RC', value: activePlayer.stats.redCards },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="bg-white border border-black rounded-xl py-2.5 px-1 text-black"
-              >
-                <p className="font-display text-2xl font-extrabold text-black tabular-nums">
-                  {item.value}
-                </p>
-                <p className="text-[9px] font-extrabold tracking-wider text-black/65">
-                  {item.label}
-                </p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => copyPassportId(activePlayer.passportId)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                >
+                  {copiedType === 'id' ? <Check className="w-3 h-3 text-emerald-700" /> : <Copy className="w-3 h-3" />}
+                  {copiedType === 'id' ? 'Copied ID' : 'Copy ID'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copyPassportLink(activePlayer.passportId)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                >
+                  {copiedType === 'link' ? <Check className="w-3 h-3 text-emerald-700" /> : <Link2 className="w-3 h-3" />}
+                  {copiedType === 'link' ? 'Copied Link' : 'Share Link'}
+                </button>
               </div>
-            ))}
+            </div>
           </div>
 
+          {/* Verified Match Statistics */}
           <div className="space-y-2">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-white flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-emerald-400" /> Linked Squads ({activePlayer.linkedTeams.length})
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                Match Statistics
+              </h4>
+              <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                Verified
+              </span>
+            </div>
+            <div className="grid grid-cols-5 gap-1.5 text-center">
+              {[
+                { label: 'APPS', value: activePlayer.stats.appearances },
+                { label: 'GOALS', value: activePlayer.stats.goals },
+                { label: 'ASSISTS', value: activePlayer.stats.assists },
+                { label: 'YC', value: activePlayer.stats.yellowCards },
+                { label: 'RC', value: activePlayer.stats.redCards },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="bg-white border border-slate-200/80 rounded-xl py-2.5 px-1"
+                >
+                  <p className="text-xl font-extrabold text-slate-900 tabular-nums">
+                    {item.value}
+                  </p>
+                  <p className="text-[10px] font-bold tracking-wider text-slate-500">
+                    {item.label}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Observer Assessment (Clearly Separated Subjective Notes) */}
+          <div className="bg-slate-50/90 border border-slate-200/80 rounded-xl p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                Pace &amp; Strength Notes
+              </h4>
+              <span className="text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                Observer Assessment
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Subjective scout/coach observations only — not measured telemetry.
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-white border border-slate-200/70 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span className="font-medium text-slate-700">Pace</span>
+                <span className="text-slate-500">Not recorded</span>
+              </div>
+              <div className="bg-white border border-slate-200/70 rounded-lg px-3 py-2 flex items-center justify-between">
+                <span className="font-medium text-slate-700">Strength</span>
+                <span className="text-slate-500">Not recorded</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Linked Squads */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-emerald-700" /> Squads ({activePlayer.linkedTeams.length})
             </h4>
             <div className="space-y-1.5">
               {activePlayer.linkedTeams.map((lt) => (
                 <div
                   key={`${lt.teamId}_${lt.tournamentId}`}
-                  className="bg-white border border-black rounded-xl px-3 py-2 flex items-center justify-between text-xs text-black"
+                  className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    {lt.badgeUrl && (
-                      <img
-                        src={lt.badgeUrl}
-                        alt={lt.teamName}
-                        className="w-6 h-6 rounded object-cover border border-black shrink-0"
-                      />
-                    )}
-                    <span className="font-bold text-black truncate">{lt.teamName}</span>
+                    <img
+                      src={lt.badgeUrl || '/images/team-placeholder.jpg'}
+                      alt={lt.teamName}
+                      className="w-7 h-7 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                    <span className="font-semibold text-slate-900 truncate">{lt.teamName}</span>
                   </div>
-                  <span className="font-mono text-black/75 shrink-0">
+                  <span className="font-mono text-slate-600 shrink-0">
                     {lt.jersey ? `#${lt.jersey}` : ''} {lt.isCaptain ? '• (C)' : ''}
                   </span>
                 </div>
@@ -426,50 +306,52 @@ export const PlayerPassportViewer: React.FC<Props> = ({ tournaments, teams, matc
             </div>
           </div>
 
+          {/* Linked Tournaments */}
           <div className="space-y-2">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-white flex items-center gap-1.5">
-              <Trophy className="w-3.5 h-3.5 text-emerald-400" /> Linked Tournaments ({activePlayer.linkedTournaments.length})
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5 text-emerald-700" /> Tournaments ({activePlayer.linkedTournaments.length})
             </h4>
             <div className="space-y-1.5">
               {activePlayer.linkedTournaments.map((t) => (
                 <div
                   key={t.tournamentId}
-                  className="bg-white border border-black rounded-xl px-3 py-2 flex items-center justify-between text-xs text-black"
+                  className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
                 >
                   <div>
-                    <p className="font-bold text-black">{t.name}</p>
-                    <p className="text-[10px] text-black/65">{t.location}</p>
+                    <p className="font-semibold text-slate-900">{t.name}</p>
+                    <p className="text-[11px] text-slate-500">{t.location}</p>
                   </div>
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-50 border border-emerald-600 text-black">
-                    {t.status}
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    {t.status.replace('_', ' ')}
                   </span>
                 </div>
               ))}
             </div>
           </div>
 
+          {/* Participation & Match Log */}
           <div className="space-y-2">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-white flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-emerald-400" /> Match Log ({activePlayer.matchHistory.length})
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-emerald-700" /> Participation Log ({activePlayer.matchHistory.length})
             </h4>
             {activePlayer.matchHistory.length === 0 ? (
-              <p className="text-xs text-black bg-white border border-black rounded-xl px-3 py-2.5">
-                No logged match appearances or events yet.
+              <p className="text-xs text-slate-500 bg-white border border-slate-200/80 rounded-xl px-3 py-2.5">
+                No match participation logged yet.
               </p>
             ) : (
               <div className="space-y-1.5">
                 {activePlayer.matchHistory.map((mh) => (
                   <div
                     key={mh.matchId}
-                    className="bg-white border border-black rounded-xl px-3 py-2 flex items-center justify-between text-xs text-black"
+                    className="bg-white border border-slate-200/80 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
                   >
                     <div>
-                      <p className="font-bold text-black">{mh.label}</p>
-                      <p className="text-[10px] text-black/65">
+                      <p className="font-semibold text-slate-900">{mh.label}</p>
+                      <p className="text-[11px] text-slate-500">
                         {mh.goals}G · {mh.assists}A · {mh.cards} Cards
                       </p>
                     </div>
-                    <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-emerald-50 border border-emerald-600 text-black">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
                       {mh.status}
                     </span>
                   </div>
