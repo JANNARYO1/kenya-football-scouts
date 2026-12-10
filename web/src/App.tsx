@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, signInAnonymously, type User } from 'firebase/auth';
+import { onAuthStateChanged, type User, GoogleAuthProvider, signInWithPopup, signInWithRedirect } from "firebase/auth";
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
 import {
   Home,
@@ -150,7 +150,22 @@ export function App() {
           ) : (
             <button
               type="button"
-              onClick={() => signInAnonymously(auth)}
+              onClick={async () => {
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (err: any) {
+      if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+        try {
+          await signInWithRedirect(auth, new GoogleAuthProvider());
+          return;
+        } catch (redirErr: any) {
+          alert(redirErr?.message || "Google sign-in redirect failed");
+          return;
+        }
+      }
+      alert(err?.message || "Google sign-in failed");
+    }
+  }}
               className="inline-flex items-center gap-1 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold px-3 py-1.5 rounded-xl"
             >
               <LogIn className="w-3.5 h-3.5" /> Sign In
@@ -195,7 +210,17 @@ export function App() {
             selectedTournament={selectedTournament}
             onSelectTournament={(t) => setSelectedTournament(t)}
             onOpenCreateTournament={() => setShowCreateTournament(true)}
-            onSignIn={() => signInAnonymously(auth)}
+            onSignIn={async () => {
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+    } catch (err: any) {
+      if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+        await signInWithRedirect(auth, new GoogleAuthProvider());
+        return;
+      }
+      alert(err?.message || "Google sign-in failed");
+    }
+  }}
           />
         )}
 
