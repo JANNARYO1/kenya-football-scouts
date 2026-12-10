@@ -1,62 +1,74 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function getTournament(tId) {
-      return get(/databases/$(database)/documents/tournaments/$(tId)).data;
+    // User Passports (Player, Referee, Team): signed-in user manages their own passport/{uid}
+    match /passports/{passportId} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && request.auth.uid == passportId;
     }
 
-    function isTournamentOfficial(tId) {
-      return isSignedIn() && request.auth.uid in getTournament(tId).official_ids;
-    }
-
-    match /tournaments/{tId} {
+    // Tournaments: Creator + up to 2 backup officials (max 3)
+    match /tournaments/{tournamentId} {
       allow read: if true;
       allow create: if isSignedIn()
-                    && request.resource.data.official_ids.size() >= 1
-                    && request.resource.data.official_ids.size() <= 3
-                    && request.auth.uid in request.resource.data.official_ids;
-      allow update: if isTournamentOfficial(tId)
-                    && request.resource.data.official_ids.size() >= 1
-                    && request.resource.data.official_ids.size() <= 3;
-    }
+        && request.resource.data.official_ids.size() >= 1
+        && request.resource.data.official_ids.size() <= 3
+        && request.auth.uid in request.resource.data.official_ids;
+      allow update: if isSignedIn()
+        && request.auth.uid in resource.data.official_ids
+        && request.resource.data.official_ids.size() >= 1
+        && request.resource.data.official_ids.size() <= 3;
 
-    match /tournament_teams/{teamId} {
-      allow read: if true;
-      allow create: if isTournamentOfficial(request.resource.data.tournament_id);
-      allow update: if isTournamentOfficial(resource.data.tournament_id)
-                    || (isSignedIn() && request.auth.uid in resource.data.authorized_official_ids);
-    }
-
-    match /matches/{matchId} {
-      allow read: if true;
-      allow create: if isTournamentOfficial(request.resource.data.tournament_id);
-      allow update: if isTournamentOfficial(resource.data.tournament_id)
-                    || (
-                      isSignedIn()
-                      && resource.data.status != 'Official'
-                      && request.resource.data.status == 'Pending'
-                    );
-
-      match /votes/{userId} {
+      match /teams/{teamId} {
         allow read: if true;
-        allow create, update: if isSignedIn() && request.auth.uid == userId;
+        allow create, update: if isSignedIn();
+      }
+
+      match /matches/{matchId} {
+        allow read: if true;
+        allow create, update: if isSignedIn();
+      }
+
+      match /join_requests/{requestId} {
+        allow read: if true;
+        allow create, update: if isSignedIn();
       }
     }
 
+    // Tournament Teams
+    match /tournament_teams/{teamId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+    }
+
+    // Matches & Fan Votes
+    match /matches/{matchId} {
+      allow read: if true;
+      allow create, update: if isSignedIn();
+
+      match /votes/{userId} {
+        allow read: if true;
+        allow create: if isSignedIn() && request.auth.uid == userId;
+      }
+    }
+
+    // Player Passports / Profiles
     match /player_passports/{passportId} {
       allow read: if true;
       allow create, update: if isSignedIn();
     }
 
-    match /referees/{uid} {
+    match /players/{playerId} {
       allow read: if true;
-      allow create, update: if isSignedIn()
-                            && request.auth.uid == uid
-                            && request.resource.data.uid == uid;
+      allow create: if isSignedIn() && request.auth.uid == playerId;
+      allow update: if isSignedIn()
+        && request.auth.uid == playerId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified_stats', 'career_stats', 'tournament_history']);
     }
   }
 }
