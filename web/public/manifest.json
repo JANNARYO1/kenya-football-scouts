@@ -1,0 +1,17 @@
+{
+  "name": "KFS Football Scouting & Tournaments",
+  "short_name": "KFS",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff5f5",
+  "theme_color": "#065f46",
+  "icons": [
+    {
+      "src": "/kfs-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
