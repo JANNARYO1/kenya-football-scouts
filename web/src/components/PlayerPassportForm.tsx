@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Plus, X, Award, Trophy, ShieldCheck, Copy } from 'lucide-react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { db, auth } from '../lib/firebase';
+import { db, storage } from '../lib/firebase';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import type { PlayerProfile } from '../../../shared/types';
 
 export const PlayerPassportForm: React.FC = () => {
   const currentUid = auth.currentUser?.uid || '';
-  const [profile, setProfile] = useState<PlayerProfile | null>(null);
+  const [profile, setProfile] = useState<PlayerProfile | null>(null)
+;const [profilePhoto, setProfilePhoto] = useState<File | null>(null);
+const [photoPreview, setPhotoPreview] = useState('');
   const [fullName, setFullName] = useState('');
   const [headline, setHeadline] = useState('');
   const [dob, setDob] = useState('');
@@ -43,8 +46,22 @@ export const PlayerPassportForm: React.FC = () => {
     const trimmed = clubInput.trim();
     if (!trimmed || clubs.includes(trimmed)) return;
     setClubs([...clubs, trimmed]);
-    setClubInput('');
-  };
+    setClubInput(''); };
+const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const file = e.target.files?.[0];
+
+  if (!file) return;
+
+  // Optional: limit to 5 MB
+  if (file.size > 5 * 1024 * 1024) {
+    setMessage('Profile photo must be less than 5 MB.');
+    return;
+  }
+
+  setProfilePhoto(file);
+  setPhotoPreview(URL.createObjectURL(file));
+};
+
 
   const handleRemoveClub = (clubToRemove: string) => {
     setClubs(clubs.filter((c) => c !== clubToRemove));
@@ -71,6 +88,17 @@ export const PlayerPassportForm: React.FC = () => {
       yellow_cards: 0,
       red_cards: 0,
       tournaments_played: 0,
+let photoUrl = profile?.photo_url;
+
+if (profilePhoto) {
+  const photoRef = ref(
+    storage,
+    `player-profiles/${currentUid}/profile-photo`
+  );
+
+  await uploadBytes(photoRef, profilePhoto);
+  photoUrl = await getDownloadURL(photoRef);
+}
     };
 
     const payload: PlayerProfile = {
@@ -82,6 +110,7 @@ export const PlayerPassportForm: React.FC = () => {
       preferred_foot: preferredFoot,
       county: county.trim(),
       clubs,
+photo_url: photoUrl,
       consent_granted: true,
       career_stats: profile?.career_stats || defaultStats,
       verified_stats: profile?.verified_stats || defaultStats,
@@ -205,6 +234,37 @@ export const PlayerPassportForm: React.FC = () => {
 
       {(!profile || editing) && (
         <form onSubmit={handleSaveProfile} className="bg-white rounded-2xl border border-gray-200/80 p-4 shadow-xs space-y-3.5">
+<div className="flex flex-col items-center gap-3 pb-2">
+  <div className="w-24 h-24 rounded-full overflow-hidden bg-gray-100 border border-gray-300 flex items-center justify-center">
+    {photoPreview ? (
+      <img
+        src={photoPreview}
+        alt="Profile preview"
+        className="w-full h-full object-cover"
+      />
+    ) : (
+      <span className="text-xs text-gray-500 text-center px-2">
+        No photo
+      </span>
+    )}
+  </div>
+
+  <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gray-900 text-white text-sm font-medium hover:bg-gray-800">
+    <span>📷</span>
+    <span>{photoPreview ? 'Change photo' : 'Add profile photo'}</span>
+
+    <input
+      type="file"
+      accept="image/jpeg,image/png,image/webp"
+      onChange={handlePhotoChange}
+      className="hidden"
+    />
+  </label>
+
+  <p className="text-[11px] text-gray-500">
+    Optional • Passport-size photo recommended
+  </p>
+</div>
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
               <Award className="w-4 h-4 text-[#0F9D58]" />

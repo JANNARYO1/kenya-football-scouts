@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { onAuthStateChanged, type User, GoogleAuthProvider, signInWithPopup, signInWithRedirect } from "firebase/auth";
+
+import React, { useEffect, useRef, useState } from 'react';import { onAuthStateChanged, type User, GoogleAuthProvider, signInWithPopup, signInWithRedirect } from "firebase/auth";
 import { doc, getDoc, collection, getDocs } from 'firebase/firestore';
 import {
   Home,
@@ -35,6 +35,41 @@ const FLOW_STAGES: { id: Tab | 'setup'; label: string }[] = [
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<Tab>('home');
+const isFirstTabRender = useRef(true);
+
+useEffect(() => {
+  if (isFirstTabRender.current) {
+    window.history.replaceState(
+      { kfsTab: activeTab },
+      '',
+      window.location.href
+    );
+    isFirstTabRender.current = false;
+    return;
+  }
+
+  window.history.pushState(
+    { kfsTab: activeTab },
+    '',
+    window.location.href
+  );
+}, [activeTab]);
+
+useEffect(() => {
+  const handlePopState = (event: PopStateEvent) => {
+    if (event.state?.kfsTab) {
+      setActiveTab(event.state.kfsTab as Tab);
+    } else {
+      setActiveTab('home');
+    }
+  };
+
+  window.addEventListener('popstate', handlePopState);
+
+  return () => {
+    window.removeEventListener('popstate', handlePopState);
+  };
+}, []);
   const [myPassport, setMyPassport] = useState<UserPassport | null>(null);
   const [passportSearch, setPassportSearch] = useState('');
 

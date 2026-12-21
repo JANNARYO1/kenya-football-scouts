@@ -79,6 +79,18 @@ export const PassportsView: React.FC<Props> = ({
   const [selectedPlayer, setSelectedPlayer] =
     useState<UserPassport | null>(null);
 
+useEffect(() => {
+  const handlePopState = () => {
+    setSelectedPlayer(null);
+  };
+
+  window.addEventListener('popstate', handlePopState);
+
+  return () => {
+    window.removeEventListener('popstate', handlePopState);
+  };
+}, []);
+
   useEffect(() => {
     setQuery(initialSearch);
   }, [initialSearch]);
@@ -469,7 +481,14 @@ export const PassportsView: React.FC<Props> = ({
                   {p.role === 'player' && (
                     <button
                       type="button"
-                      onClick={() => setSelectedPlayer(p)}
+onClick={() => {
+  setSelectedPlayer(p);
+  window.history.pushState(
+    { kfsPlayerProfile: true },
+    '',
+    window.location.href
+  );
+}}
                       className="text-[10px] font-extrabold px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 hover:bg-emerald-400"
                     >
                       Check Profile
@@ -509,8 +528,7 @@ export const PassportsView: React.FC<Props> = ({
 
               <button
                 type="button"
-                onClick={() => setSelectedPlayer(null)}
-                className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center"
+onClick={() => window.history.back()}                className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center"
               >
                 <X className="w-5 h-5 text-slate-700" />
               </button>
