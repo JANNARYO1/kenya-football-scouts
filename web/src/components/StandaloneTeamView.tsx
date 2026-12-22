@@ -40,6 +40,13 @@ export const StandaloneTeamView: React.FC<Props> = ({
   const [isCaptain, setIsCaptain] = useState(false);
   const [loadingPlayers, setLoadingPlayers] = useState(false);
   const [addingPlayer, setAddingPlayer] = useState(false);
+  const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
+  const [editingJerseyNumber, setEditingJerseyNumber] = useState('');
+  const [editingPosition, setEditingPosition] =
+    useState<SquadPlayer['position']>('MID');
+  const [editingCaptain, setEditingCaptain] = useState(false);
+  const [savingPlayerEdit, setSavingPlayerEdit] = useState(false);
+  const [removingPlayerId, setRemovingPlayerId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -175,6 +182,112 @@ export const StandaloneTeamView: React.FC<Props> = ({
     setMessage('');
   };
 
+  const startEditingPlayer = (player: SquadPlayer) => {
+    setEditingPlayerId(player.player_id);
+    setEditingJerseyNumber(String(player.jersey_number || ''));
+    setEditingPosition(player.position);
+    setEditingCaptain(player.is_captain);
+    setMessage('');
+  };
+
+  const cancelEditingPlayer = () => {
+    setEditingPlayerId(null);
+    setEditingJerseyNumber('');
+    setEditingPosition('MID');
+    setEditingCaptain(false);
+  };
+
+  const handleSavePlayerEdit = async () => {
+    if (!uid || !editingPlayerId) return;
+
+    const jersey = Number(editingJerseyNumber);
+
+    if (!jersey || jersey < 1 || jersey > 99) {
+      setMessage('Enter a valid jersey number from 1 to 99.');
+      return;
+    }
+
+    if (
+      roster.some(
+        (player) =>
+          player.player_id !== editingPlayerId &&
+          player.jersey_number === jersey
+      )
+    ) {
+      setMessage('That jersey number is already in use.');
+      return;
+    }
+
+    setSavingPlayerEdit(true);
+    setMessage('');
+
+    const updatedRoster = roster.map((player) => ({
+      ...player,
+      jersey_number:
+        player.player_id === editingPlayerId
+          ? jersey
+          : player.jersey_number,
+      position:
+        player.player_id === editingPlayerId
+          ? editingPosition
+          : player.position,
+      is_captain: editingCaptain
+        ? player.player_id === editingPlayerId
+        : player.is_captain,
+    }));
+
+    try {
+      await updateDoc(doc(db, 'teams', team.id), {
+        roster: updatedRoster,
+      });
+
+      setRoster(updatedRoster);
+      cancelEditingPlayer();
+      setMessage('Squad player updated successfully.');
+    } catch (error) {
+      console.error('Failed to update squad player:', error);
+      setMessage('Could not update player. Please try again.');
+    } finally {
+      setSavingPlayerEdit(false);
+    }
+  };
+
+  const handleRemovePlayer = async (player: SquadPlayer) => {
+    if (!uid || !canManage) return;
+
+    const confirmed = window.confirm(
+      `Remove ${player.full_name} from ${team.team_name}?`
+    );
+
+    if (!confirmed) return;
+
+    setRemovingPlayerId(player.player_id);
+    setMessage('');
+
+    const updatedRoster = roster.filter(
+      (item) => item.player_id !== player.player_id
+    );
+
+    try {
+      await updateDoc(doc(db, 'teams', team.id), {
+        roster: updatedRoster,
+      });
+
+      setRoster(updatedRoster);
+
+      if (editingPlayerId === player.player_id) {
+        cancelEditingPlayer();
+      }
+
+      setMessage(`${player.full_name} was removed from the squad.`);
+    } catch (error) {
+      console.error('Failed to remove squad player:', error);
+      setMessage('Could not remove player. Please try again.');
+    } finally {
+      setRemovingPlayerId(null);
+    }
+  };
+
   return (
     <div className="max-w-lg mx-auto space-y-4">
       <button
@@ -296,26 +409,133 @@ export const StandaloneTeamView: React.FC<Props> = ({
           </div>
         ) : (
           <div className="divide-y divide-slate-100">
-            {roster.map((player) => (
-              <div
-                key={player.player_id}
-                className="py-2.5 flex items-center justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-slate-900 truncate">
-                    #{player.jersey_number || '-'} {player.full_name}
-                    {player.is_captain && (
-                      <span className="ml-1.5 text-emerald-700">(C)</span>
-                    )}
-                  </p>
+            {roster.map((player) => {
+              const isEditing = editingPlayerId === player.player_id;
+              const isRemoving = removingPlayerId === player.player_id;
 
-                  <p className="text-[10px] text-slate-500">
-                    {player.position}
-                    {player.passport_id && ' · KFS Passport linked'}
-                  </p>
+              return (
+                <div
+                  key={player.player_id}
+                  className="py-3 border-b border-slate-100 last:border-0"
+                >
+                  {isEditing && canManage ? (
+                    <div className="space-y-3">
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-900">
+                          Edit {player.full_name}
+                        </p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          Update squad details without changing the player's KFS passport.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="text-[10px] font-semibold text-slate-600">
+                          Jersey number
+                          <input
+                            type="number"
+                            min="1"
+                            max="99"
+                            value={editingJerseyNumber}
+                            onChange={(event) =>
+                              setEditingJerseyNumber(event.target.value)
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs outline-none focus:border-emerald-500"
+                          />
+                        </label>
+
+                        <label className="text-[10px] font-semibold text-slate-600">
+                          Position
+                          <select
+                            value={editingPosition}
+                            onChange={(event) =>
+                              setEditingPosition(
+                                event.target.value as SquadPlayer['position']
+                              )
+                            }
+                            className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs outline-none focus:border-emerald-500"
+                          >
+                            <option value="GK">GK</option>
+                            <option value="DEF">DEF</option>
+                            <option value="MID">MID</option>
+                            <option value="FWD">FWD</option>
+                          </select>
+                        </label>
+                      </div>
+
+                      <label className="flex items-center gap-2 text-[11px] font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={editingCaptain}
+                          onChange={(event) =>
+                            setEditingCaptain(event.target.checked)
+                          }
+                          className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                        />
+                        Captain
+                      </label>
+
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={handleSavePlayerEdit}
+                          disabled={savingPlayerEdit}
+                          className="flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"
+                        >
+                          {savingPlayerEdit ? 'Saving...' : 'Save changes'}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={cancelEditingPlayer}
+                          disabled={savingPlayerEdit}
+                          className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-semibold text-slate-600 disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-slate-900 truncate">
+                          #{player.jersey_number || '-'} {player.full_name}
+                          {player.is_captain && (
+                            <span className="ml-1.5 text-emerald-700">(C)</span>
+                          )}
+                        </p>
+
+                        <p className="text-[10px] text-slate-500">
+                          {player.position}
+                          {player.passport_id && ' · KFS Passport linked'}
+                        </p>
+                      </div>
+
+                      {canManage && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditingPlayer(player)}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                          >
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePlayer(player)}
+                            disabled={isRemoving}
+                            className="rounded-lg border border-red-200 px-2.5 py-1.5 text-[10px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            {isRemoving ? 'Removing...' : 'Remove'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
