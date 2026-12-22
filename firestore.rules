@@ -53,9 +53,35 @@ service cloud.firestore {
             && request.auth.uid in resource.data.authorized_official_ids
           )
         );
-    }
+      // Team memberships
+      match /members/{playerUid} {
+        allow read: if true;
 
-    // Tournament Teams
+        allow create: if isSignedIn()
+          && request.resource.data.player_uid == playerUid
+          && request.resource.data.team_id == teamId
+          && (
+            request.auth.uid == playerUid
+            || (
+              get(/databases/$(database)/documents/teams/$(teamId)).data.owner_uid == request.auth.uid
+              || (
+                get(/databases/$(database)/documents/teams/$(teamId)).data.authorized_official_ids is list
+                && request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.authorized_official_ids
+              )
+            )
+          );
+
+        allow delete: if isSignedIn()
+          && request.auth.uid == playerUid;
+
+        allow update: if isSignedIn()
+          && request.auth.uid == playerUid
+          && request.resource.data.player_uid == playerUid
+          && request.resource.data.team_id == teamId;
+      }
+   }
+
+ // Tournament Teams
     match /tournament_teams/{teamId} {
       allow read: if true;
       allow create, update: if isSignedIn();

@@ -1,4 +1,7 @@
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import {
+  onDocumentCreated,
+  onDocumentDeleted,
+} from 'firebase-functions/v2/firestore';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
@@ -88,5 +91,38 @@ export const notifyTournamentSubscribers = onDocumentCreated(
         );
       }
     }
+  }
+);
+
+
+export const removePlayerFromTeamRoster = onDocumentDeleted(
+  'teams/{teamId}/members/{playerUid}',
+  async (event) => {
+    const teamId = event.params.teamId;
+    const playerUid = event.params.playerUid;
+
+    if (!teamId || !playerUid) return;
+
+    const teamRef = db.collection('teams').doc(teamId);
+    const teamSnap = await teamRef.get();
+
+    if (!teamSnap.exists) return;
+
+    const teamData = teamSnap.data() || {};
+    const roster = Array.isArray(teamData.roster)
+      ? teamData.roster
+      : [];
+
+    const updatedRoster = roster.filter(
+      (player: any) =>
+        player.player_id !== playerUid &&
+        player.passport_id !== playerUid
+    );
+
+    if (updatedRoster.length === roster.length) return;
+
+    await teamRef.update({
+      roster: updatedRoster,
+    });
   }
 );

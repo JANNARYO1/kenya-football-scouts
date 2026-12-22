@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
@@ -9,7 +10,16 @@ import {
   X,
   CheckCircle2,
 } from 'lucide-react';
-import { arrayUnion, collection, doc, getDocs, updateDoc } from 'firebase/firestore';
+import {
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  writeBatch,
+  updateDoc,
+} from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { UserPassport, SquadPlayer } from '../../../shared/types';
 import type { StandaloneTeam } from './TeamDirectoryRegister';
@@ -48,11 +58,44 @@ export const StandaloneTeamView: React.FC<Props> = ({
   const [savingPlayerEdit, setSavingPlayerEdit] = useState(false);
   const [removingPlayerId, setRemovingPlayerId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
-
+const [isTeamMember, setIsTeamMember] = useState(false);
+const [loadingMembership, setLoadingMembership] = useState(false);
   useEffect(() => {
     setRoster(team.roster || []);
   }, [team]);
+useEffect(() => {
+  if (!uid) {
+    setIsTeamMember(false);
+    return;
+  }
 
+  const loadMembership = async () => {
+    setLoadingMembership(true);
+
+    try {
+
+      setIsTeamMember(isMember);
+const membershipRef = doc(
+  db,
+  'teams',
+  team.id,
+  'members',
+  uid
+);
+
+const membershipSnap = await getDoc(membershipRef);
+
+setIsTeamMember(membershipSnap.exists());
+    } catch (error) {
+      console.error('Failed to check team membership:', error);
+      setIsTeamMember(false);
+    } finally {
+      setLoadingMembership(false);
+    }
+  };
+
+  loadMembership();
+}, [team.id, uid]);
   useEffect(() => {
     if (!showAddPlayer) return;
 
@@ -155,9 +198,24 @@ export const StandaloneTeamView: React.FC<Props> = ({
     };
 
     try {
-      await updateDoc(doc(db, 'teams', team.id), {
+      const batch = writeBatch(db);
+
+      batch.update(doc(db, 'teams', team.id), {
         roster: arrayUnion(newPlayer),
       });
+
+      batch.set(
+        doc(db, 'teams', team.id, 'members', selectedPassport.uid),
+        {
+          player_uid: selectedPassport.uid,
+          team_id: team.id,
+          team_name: team.team_name,
+          full_name: newPlayer.full_name,
+          joined_at: new Date().toISOString(),
+        }
+      );
+
+      await batch.commit();
 
       setRoster((previous) => [...previous, newPlayer]);
       setSelectedPassport(null);
@@ -285,6 +343,41 @@ export const StandaloneTeamView: React.FC<Props> = ({
       setMessage('Could not remove player. Please try again.');
     } finally {
       setRemovingPlayerId(null);
+    }
+  };
+  const handleLeaveTeam = async () => {
+    if (!uid || !isTeamMember || canManage) return;
+
+    const confirmed = window.confirm(
+      `Leave ${team.team_name}? You will be removed from this team's squad.`
+    );
+
+    if (!confirmed) return;
+
+    setLoadingMembership(true);
+    setMessage('');
+
+    try {
+      await deleteDoc(
+        doc(db, 'teams', team.id, 'members', uid)
+      );
+
+      setIsTeamMember(false);
+
+      setRoster((previous) =>
+        previous.filter(
+          (player) =>
+            player.player_id !== uid &&
+            player.passport_id !== uid
+        )
+      );
+
+      setMessage(`You left ${team.team_name}.`);
+    } catch (error) {
+      console.error('Failed to leave team:', error);
+      setMessage('Could not leave the team. Please try again.');
+    } finally {
+      setLoadingMembership(false);
     }
   };
 
@@ -539,6 +632,31 @@ export const StandaloneTeamView: React.FC<Props> = ({
           </div>
         )}
       </section>
+
+
+      {isTeamMember && !canManage && (
+        <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-slate-900">
+                Your team membership
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                You are currently registered in this squad.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleLeaveTeam}
+              disabled={loadingMembership}
+              className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-2 text-[10px] font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
+            >
+              {loadingMembership ? 'Leaving...' : 'Leave team'}
+            </button>
+          </div>
+        </section>
+      )}
 
       {showAddPlayer && canManage && (
         <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">

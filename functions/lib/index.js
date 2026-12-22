@@ -105504,10 +105504,10 @@ var require_firestore3 = __commonJS({
       return onChangedOperation(exports2.updatedEventWithAuthContextType, documentOrOpts, handler);
     }
     exports2.onDocumentUpdatedWithAuthContext = onDocumentUpdatedWithAuthContext;
-    function onDocumentDeleted(documentOrOpts, handler) {
+    function onDocumentDeleted2(documentOrOpts, handler) {
       return onOperation(exports2.deletedEventType, documentOrOpts, handler);
     }
-    exports2.onDocumentDeleted = onDocumentDeleted;
+    exports2.onDocumentDeleted = onDocumentDeleted2;
     function onDocumentDeletedWithAuthContext(documentOrOpts, handler) {
       return onOperation(exports2.deletedEventWithAuthContextType, documentOrOpts, handler);
     }
@@ -109767,7 +109767,8 @@ var require_messaging2 = __commonJS({
 // src/index.ts
 var index_exports = {};
 __export(index_exports, {
-  notifyTournamentSubscribers: () => notifyTournamentSubscribers
+  notifyTournamentSubscribers: () => notifyTournamentSubscribers,
+  removePlayerFromTeamRoster: () => removePlayerFromTeamRoster
 });
 module.exports = __toCommonJS(index_exports);
 var import_firestore2 = __toESM(require_firestore3());
@@ -109891,9 +109892,30 @@ var notifyTournamentSubscribers = (0, import_firestore2.onDocumentCreated)(
     }
   }
 );
+var removePlayerFromTeamRoster = (0, import_firestore2.onDocumentDeleted)(
+  "teams/{teamId}/members/{playerUid}",
+  async (event) => {
+    const teamId = event.params.teamId;
+    const playerUid = event.params.playerUid;
+    if (!teamId || !playerUid) return;
+    const teamRef = db.collection("teams").doc(teamId);
+    const teamSnap = await teamRef.get();
+    if (!teamSnap.exists) return;
+    const teamData = teamSnap.data() || {};
+    const roster = Array.isArray(teamData.roster) ? teamData.roster : [];
+    const updatedRoster = roster.filter(
+      (player) => player.player_id !== playerUid && player.passport_id !== playerUid
+    );
+    if (updatedRoster.length === roster.length) return;
+    await teamRef.update({
+      roster: updatedRoster
+    });
+  }
+);
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
-  notifyTournamentSubscribers
+  notifyTournamentSubscribers,
+  removePlayerFromTeamRoster
 });
 /*! Bundled license information:
 
