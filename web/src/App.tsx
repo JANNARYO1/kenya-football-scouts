@@ -19,10 +19,12 @@ import { TeamRosterForm } from './components/TeamRosterForm';
 import { MatchTeamsheet } from './components/MatchTeamsheet';
 import { FanValidationCard } from './components/FanValidationCard';
 import { PassportsView } from './components/PassportsView';
+import { StandaloneTeamView } from './components/StandaloneTeamView';
+import type { StandaloneTeam } from './components/TeamDirectoryRegister';
 import { PassportOnboardingModal } from './components/PassportOnboardingModal';
 import type { Tournament, TournamentTeam, Match, UserPassport } from '../../shared/types';
 
-type Tab = 'home' | 'roster' | 'teamsheet' | 'validate' | 'passports';
+type Tab = 'home' | 'teams' | 'roster' | 'teamsheet' | 'validate' | 'passports';
 
 const FLOW_STAGES: { id: Tab | 'setup'; label: string }[] = [
   { id: 'home', label: 'Registration' },
@@ -78,6 +80,7 @@ useEffect(() => {
   const [showAbout, setShowAbout] = useState(false);
 
   const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null);
+  const [selectedStandaloneTeam, setSelectedStandaloneTeam] = useState<StandaloneTeam | null>(null);
   const [teams, setTeams] = useState<TournamentTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
 
@@ -130,6 +133,9 @@ useEffect(() => {
           { id: 'teamsheet' as const, label: 'Matchday', icon: ClipboardList },
           { id: 'validate' as const, label: 'Verify', icon: CheckSquare },
         ]
+      : []),
+    ...(selectedStandaloneTeam
+      ? [{ id: 'teams' as const, label: 'Team', icon: Users }]
       : []),
     { id: 'passports', label: 'Passports', icon: IdCard },
   ];
@@ -233,8 +239,14 @@ useEffect(() => {
             onSelectTournament={(t) => setSelectedTournament(t)}
             onOpenCreateTournament={() => setShowCreateTournament(true)}
             onOpenPlayerDirectory={(query) => {
+              setSelectedStandaloneTeam(null);
               setPassportSearch(query);
               setActiveTab('passports');
+            }}
+            onOpenTeam={(team) => {
+              setSelectedTournament(null);
+              setSelectedStandaloneTeam(team);
+              setActiveTab('teams');
             }}
             onSignIn={async () => {
     try {
@@ -247,6 +259,17 @@ useEffect(() => {
       alert(err?.message || "Google sign-in failed");
     }
   }}
+          />
+        )}
+
+        {activeTab === 'teams' && selectedStandaloneTeam && (
+          <StandaloneTeamView
+            team={selectedStandaloneTeam}
+            uid={user?.uid || null}
+            onBack={() => {
+              setSelectedStandaloneTeam(null);
+              setActiveTab('home');
+            }}
           />
         )}
 

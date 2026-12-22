@@ -1,0 +1,460 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeft,
+  MapPin,
+  Users,
+  ShieldCheck,
+  Search,
+  Plus,
+  X,
+  CheckCircle2,
+} from 'lucide-react';
+import { arrayUnion, collection, doc, getDocs, updateDoc } from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import type { UserPassport, SquadPlayer } from '../../../shared/types';
+import type { StandaloneTeam } from './TeamDirectoryRegister';
+
+interface Props {
+  team: StandaloneTeam;
+  uid: string | null;
+  onBack: () => void;
+}
+
+export const StandaloneTeamView: React.FC<Props> = ({
+  team,
+  uid,
+  onBack,
+}) => {
+  const canManage =
+    !!uid &&
+    (team.owner_uid === uid ||
+      team.authorized_official_ids?.includes(uid));
+
+  const [roster, setRoster] = useState<SquadPlayer[]>(team.roster || []);
+  const [passports, setPassports] = useState<UserPassport[]>([]);
+  const [showAddPlayer, setShowAddPlayer] = useState(false);
+  const [playerQuery, setPlayerQuery] = useState('');
+  const [selectedPassport, setSelectedPassport] =
+    useState<UserPassport | null>(null);
+  const [jerseyNumber, setJerseyNumber] = useState('');
+  const [isCaptain, setIsCaptain] = useState(false);
+  const [loadingPlayers, setLoadingPlayers] = useState(false);
+  const [addingPlayer, setAddingPlayer] = useState(false);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    setRoster(team.roster || []);
+  }, [team]);
+
+  useEffect(() => {
+    if (!showAddPlayer) return;
+
+    const loadPlayers = async () => {
+      setLoadingPlayers(true);
+
+      try {
+        const snap = await getDocs(collection(db, 'passports'));
+
+        const playerPassports = snap.docs
+          .map((d) => d.data() as UserPassport)
+          .filter(
+            (passport) =>
+              passport.role === 'player' &&
+              passport.consent_granted === true
+          );
+
+        setPassports(playerPassports);
+      } catch (error) {
+        console.error('Failed to load KFS player passports:', error);
+        setMessage('Could not load player passports.');
+      } finally {
+        setLoadingPlayers(false);
+      }
+    };
+
+    loadPlayers();
+  }, [showAddPlayer]);
+
+  const existingPassportIds = useMemo(
+    () =>
+      new Set(
+        roster
+          .map((player) => player.passport_id)
+          .filter(Boolean)
+      ),
+    [roster]
+  );
+
+  const filteredPlayers = useMemo(() => {
+    const q = playerQuery.trim().toLowerCase();
+
+    return passports
+      .filter((passport) => !existingPassportIds.has(passport.uid))
+      .filter((passport) => {
+        if (!q) return true;
+
+        return [
+          passport.display_name,
+          passport.passport_code,
+          passport.county_ward,
+          passport.current_team,
+          passport.position,
+        ].some((value) =>
+          (value || '').toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 12);
+  }, [passports, playerQuery, existingPassportIds]);
+
+  const handleSelectPlayer = (passport: UserPassport) => {
+    setSelectedPassport(passport);
+    setPlayerQuery(passport.display_name);
+    setJerseyNumber('');
+    setIsCaptain(false);
+    setMessage('');
+  };
+
+  const handleAddPlayer = async () => {
+    if (!selectedPassport || !uid) return;
+
+    const jersey = Number(jerseyNumber);
+
+    if (!jersey || jersey < 1 || jersey > 99) {
+      setMessage('Enter a valid jersey number from 1 to 99.');
+      return;
+    }
+
+    if (
+      roster.some(
+        (player) => player.passport_id === selectedPassport.uid
+      )
+    ) {
+      setMessage('This player is already in the squad.');
+      return;
+    }
+
+    setAddingPlayer(true);
+    setMessage('');
+
+    const newPlayer: SquadPlayer = {
+      player_id: selectedPassport.uid,
+      passport_id: selectedPassport.uid,
+      full_name: selectedPassport.display_name,
+      dob: selectedPassport.dob || '',
+      position: selectedPassport.position || 'MID',
+      jersey_number: jersey,
+      is_captain: isCaptain,
+      consent_granted: selectedPassport.consent_granted,
+    };
+
+    try {
+      await updateDoc(doc(db, 'teams', team.id), {
+        roster: arrayUnion(newPlayer),
+      });
+
+      setRoster((previous) => [...previous, newPlayer]);
+      setSelectedPassport(null);
+      setPlayerQuery('');
+      setJerseyNumber('');
+      setIsCaptain(false);
+      setMessage(`${newPlayer.full_name} added to the squad.`);
+    } catch (error) {
+      console.error('Failed to add player to team:', error);
+      setMessage('Could not add player. Please try again.');
+    } finally {
+      setAddingPlayer(false);
+    }
+  };
+
+  const closeAddPlayer = () => {
+    setShowAddPlayer(false);
+    setSelectedPassport(null);
+    setPlayerQuery('');
+    setJerseyNumber('');
+    setIsCaptain(false);
+    setMessage('');
+  };
+
+  return (
+    <div className="max-w-lg mx-auto space-y-4">
+      <button
+        type="button"
+        onClick={onBack}
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        Back
+      </button>
+
+      <section className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+        <div className="bg-gradient-to-br from-emerald-700 to-emerald-900 px-5 py-6 text-white">
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center">
+              <ShieldCheck className="w-8 h-8" />
+            </div>
+
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-100">
+                KFS Team
+              </p>
+              <h1 className="text-xl font-extrabold truncate">
+                {team.team_name}
+              </h1>
+
+              {(team.county || team.home_ground) && (
+                <div className="flex items-center gap-1.5 mt-1 text-xs text-emerald-100">
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>
+                    {[team.home_ground, team.county]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="p-4 grid grid-cols-2 gap-2.5">
+          <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-emerald-700" />
+              <span className="text-xs font-semibold text-slate-600">
+                Squad
+              </span>
+            </div>
+            <p className="text-xl font-extrabold text-slate-900 mt-1">
+              {team.roster?.length || 0}
+            </p>
+            <p className="text-[10px] text-slate-500">
+              registered players
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-700" />
+              <span className="text-xs font-semibold text-slate-600">
+                Status
+              </span>
+            </div>
+            <p className="text-sm font-extrabold text-slate-900 mt-2">
+              {team.is_registered_club
+                ? 'Registered Club'
+                : 'Grassroots Squad'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+        <div className="flex items-center justify-between mb-3 gap-3">
+          <div>
+            <h2 className="text-sm font-extrabold text-slate-900">
+              Squad
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Players currently linked to this team
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {canManage && (
+              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+                Manager
+              </span>
+            )}
+
+            {canManage && (
+              <button
+                type="button"
+                onClick={() => setShowAddPlayer(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-2.5 py-2 text-[11px] font-bold text-white hover:bg-emerald-800"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Add Player
+              </button>
+            )}
+          </div>
+        </div>
+
+        {message && (
+          <div className="mb-3 rounded-lg bg-emerald-50 border border-emerald-100 px-3 py-2 text-[11px] font-medium text-emerald-800">
+            {message}
+          </div>
+        )}
+
+        {(roster || []).length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 p-5 text-center">
+            <Users className="w-6 h-6 mx-auto text-slate-300" />
+            <p className="text-xs font-semibold text-slate-600 mt-2">
+              No players linked yet
+            </p>
+            <p className="text-[11px] text-slate-400 mt-1">
+              The team manager can build the squad from KFS player passports.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {roster.map((player) => (
+              <div
+                key={player.player_id}
+                className="py-2.5 flex items-center justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 truncate">
+                    #{player.jersey_number || '-'} {player.full_name}
+                    {player.is_captain && (
+                      <span className="ml-1.5 text-emerald-700">(C)</span>
+                    )}
+                  </p>
+
+                  <p className="text-[10px] text-slate-500">
+                    {player.position}
+                    {player.passport_id && ' · KFS Passport linked'}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {showAddPlayer && canManage && (
+        <section className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-900">
+                Add KFS Player
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Add an existing registered player to this squad.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={closeAddPlayer}
+              className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+
+            <input
+              value={playerQuery}
+              onChange={(event) => {
+                setPlayerQuery(event.target.value);
+                setSelectedPassport(null);
+              }}
+              placeholder="Search player name or KFS passport..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-xs outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
+            />
+          </div>
+
+          {loadingPlayers ? (
+            <p className="text-[11px] text-slate-400 py-4 text-center">
+              Loading registered KFS players...
+            </p>
+          ) : selectedPassport ? (
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-extrabold text-slate-900">
+                    {selectedPassport.display_name}
+                  </p>
+                  <p className="text-[10px] text-emerald-800 mt-0.5">
+                    {selectedPassport.passport_code}
+                    {selectedPassport.position
+                      ? ` · ${selectedPassport.position}`
+                      : ''}
+                  </p>
+                </div>
+
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 mt-3">
+                <label className="text-[10px] font-semibold text-slate-600">
+                  Jersey number
+                  <input
+                    type="number"
+                    min="1"
+                    max="99"
+                    value={jerseyNumber}
+                    onChange={(event) =>
+                      setJerseyNumber(event.target.value)
+                    }
+                    placeholder="e.g. 10"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none focus:border-emerald-500"
+                  />
+                </label>
+
+                <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 mt-5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isCaptain}
+                    onChange={(event) =>
+                      setIsCaptain(event.target.checked)
+                    }
+                    className="accent-emerald-700"
+                  />
+                  <span className="text-[10px] font-semibold text-slate-600">
+                    Captain
+                  </span>
+                </label>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleAddPlayer}
+                disabled={addingPlayer}
+                className="w-full mt-3 rounded-xl bg-emerald-700 px-3 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+              >
+                {addingPlayer ? 'Adding player...' : 'Add to squad'}
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 space-y-1.5">
+              {filteredPlayers.map((passport) => (
+                <button
+                  key={passport.uid}
+                  type="button"
+                  onClick={() => handleSelectPlayer(passport)}
+                  className="w-full flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2.5 text-left hover:bg-emerald-50 hover:border-emerald-100"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-slate-800 truncate">
+                      {passport.display_name}
+                    </p>
+                    <p className="text-[10px] text-slate-500 truncate">
+                      {passport.passport_code}
+                      {passport.position
+                        ? ` · ${passport.position}`
+                        : ''}
+                      {passport.county_ward
+                        ? ` · ${passport.county_ward}`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <Plus className="w-4 h-4 text-emerald-700 shrink-0" />
+                </button>
+              ))}
+
+              {filteredPlayers.length === 0 && (
+                <p className="text-[11px] text-slate-400 text-center py-4">
+                  No available KFS player passports found.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+};

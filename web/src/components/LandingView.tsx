@@ -3,6 +3,7 @@ import { Search, Trophy, Plus, CheckCircle2, Send, Users, MapPin, CalendarDays, 
 import { collection, getDocs, addDoc, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { Tournament, UserPassport, TournamentJoinRequest } from '../../../shared/types';
+import type { StandaloneTeam } from './TeamDirectoryRegister';
 
 interface Props {
   uid: string | null;
@@ -12,14 +13,16 @@ interface Props {
   onOpenCreateTournament: () => void;
   onSignIn: () => void;
   onOpenPlayerDirectory: (query: string) => void;
+  onOpenTeam: (team: StandaloneTeam) => void;
 }
 
 export const LandingView: React.FC<Props> = ({
-  uid, myPassport, selectedTournament, onSelectTournament, onOpenCreateTournament, onSignIn, onOpenPlayerDirectory,
+  uid, myPassport, selectedTournament, onSelectTournament, onOpenCreateTournament, onSignIn, onOpenPlayerDirectory, onOpenTeam,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [tournaments, setTournaments] = useState<Tournament[]>([]);
   const [players, setPlayers] = useState<UserPassport[]>([]);
+  const [teams, setTeams] = useState<StandaloneTeam[]>([]);
   const [dataError, setDataError] = useState('');
   const [loading, setLoading] = useState(true);
   const [joinRequests, setJoinRequests] = useState<TournamentJoinRequest[]>([]);
@@ -29,12 +32,14 @@ export const LandingView: React.FC<Props> = ({
     setLoading(true);
     try {
       setDataError('');
-      const [tournamentSnap, passportSnap] = await Promise.all([
+      const [tournamentSnap, passportSnap, teamSnap] = await Promise.all([
         getDocs(collection(db, 'tournaments')),
         getDocs(collection(db, 'passports')),
+        getDocs(collection(db, 'teams')),
       ]);
       setTournaments(tournamentSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Tournament, 'id'>) })));
       setPlayers(passportSnap.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<UserPassport, 'uid'>) })).filter((p) => p.role === 'player'));
+      setTeams(teamSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StandaloneTeam, 'id'>) })));
     } catch (err) {
       console.error('Unable to load homepage records', err);
       setDataError('KFS could not load live records. Check your connection and Firebase configuration.');
@@ -60,6 +65,12 @@ export const LandingView: React.FC<Props> = ({
   const safe = (value?: string) => (value || '').toLowerCase();
   const filtered = tournaments.filter((t) => !q || safe(t.name).includes(q) || safe(t.location).includes(q));
   const filteredPlayers = players.filter((p) => !q || safe(p.display_name).includes(q) || safe(p.passport_code).includes(q) || safe(p.current_team).includes(q) || safe(p.county_ward).includes(q));
+  const filteredTeams = teams.filter((t) =>
+    !q ||
+    safe(t.team_name).includes(q) ||
+    safe(t.county).includes(q) ||
+    safe(t.home_ground).includes(q)
+  );
   const featuredTournaments = [...tournaments].sort((a, b) => {
     const rank = (status: string) => status === 'Live' ? 0 : status === 'Registration_Open' ? 1 : status === 'Draft' ? 2 : 3;
     return rank(a.status) - rank(b.status) || new Date(a.start_datetime || 0).getTime() - new Date(b.start_datetime || 0).getTime();
@@ -138,6 +149,33 @@ export const LandingView: React.FC<Props> = ({
           <div className="kfs-search-result-group"><strong>Players ({filteredPlayers.length})</strong>
             {filteredPlayers.slice(0, 5).map((p) => <button key={p.uid} className="kfs-search-result" onClick={() => onOpenPlayerDirectory(p.display_name)}><span className="kfs-player-avatar">{p.photo_url ? <img src={p.photo_url} alt="" /> : (p.display_name || 'P').slice(0,1)}</span><span><b>{p.display_name}</b><small>{p.current_team || p.county_ward || 'Player passport'}{p.position ? ` · ${p.position}` : ''}</small></span><ArrowUpRight size={15}/></button>)}
             {filteredPlayers.length === 0 && <p className="kfs-search-empty">No matching player passports.</p>}
+          </div>
+          <div className="kfs-search-result-group"><strong>Teams ({filteredTeams.length})</strong>
+            {filteredTeams.slice(0, 5).map((team) => (
+              <button
+                key={team.id}
+                className="kfs-search-result"
+                onClick={() => onOpenTeam(team)}
+              >
+                <span className="kfs-player-avatar">
+                  <ShieldCheck size={16} />
+                </span>
+                <span>
+                  <b>{team.team_name}</b>
+                  <small>
+                    {[team.home_ground, team.county]
+                      .filter(Boolean)
+                      .join(' · ') || 'Location not provided'}
+                    {' · '}
+                    {team.roster?.length || 0} players
+                  </small>
+                </span>
+                <ArrowUpRight size={15} />
+              </button>
+            ))}
+            {filteredTeams.length === 0 && (
+              <p className="kfs-search-empty">No matching teams.</p>
+            )}
           </div>
           <div className="kfs-search-result-group"><strong>Tournaments ({filtered.length})</strong>
             {filtered.slice(0, 5).map((t) => <button key={t.id} className="kfs-search-result" onClick={() => { onSelectTournament(t); document.getElementById('tournament-list')?.scrollIntoView({ behavior: 'smooth' }); }}><span className="kfs-player-avatar"><Trophy size={16}/></span><span><b>{t.name}</b><small>{t.location || 'Location not provided'} · {(t.status || 'Draft').replaceAll('_',' ')}</small></span><ArrowUpRight size={15}/></button>)}

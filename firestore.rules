@@ -40,6 +40,21 @@ service cloud.firestore {
       }
     }
 
+    // Standalone Teams
+    match /teams/{teamId} {
+      allow read: if true;
+      allow create: if isSignedIn()
+        && request.resource.data.owner_uid == request.auth.uid;
+      allow update: if isSignedIn()
+        && (
+          resource.data.owner_uid == request.auth.uid
+          || (
+            resource.data.authorized_official_ids is list
+            && request.auth.uid in resource.data.authorized_official_ids
+          )
+        );
+    }
+
     // Tournament Teams
     match /tournament_teams/{teamId} {
       allow read: if true;
